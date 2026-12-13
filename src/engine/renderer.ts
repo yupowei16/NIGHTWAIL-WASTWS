@@ -37,8 +37,8 @@ export class Renderer {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: this.preset.antialias, powerPreference: 'high-performance' })
     this.gl.outputColorSpace = THREE.SRGBColorSpace
     this.gl.toneMapping = THREE.ACESFilmicToneMapping
-    this.gl.toneMappingExposure = 1
-    this.gl.shadowMap.type = THREE.PCFSoftShadowMap
+    this.gl.toneMappingExposure = 1.15
+    this.gl.shadowMap.type = THREE.PCFShadowMap
     this.applyQuality(quality)
     window.addEventListener('resize', () => this.resize())
   }
@@ -66,7 +66,7 @@ export class Renderer {
     const size = this.gl.getSize(new THREE.Vector2())
     this.composer = new EffectComposer(this.gl)
     this.composer.addPass(new RenderPass(scene, camera))
-    this.bloom = new UnrealBloomPass(size, 0.45, 0.3, 1.6)
+    this.bloom = new UnrealBloomPass(size, 0.3, 0.3, 2.2)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
     this.composer.setSize(size.x, size.y)
@@ -84,7 +84,7 @@ export class Renderer {
     }
   }
 
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, overlay?: { scene: THREE.Scene; camera: THREE.PerspectiveCamera }): void {
     const w = this.canvas.clientWidth || window.innerWidth
     const h = this.canvas.clientHeight || window.innerHeight
     if (Math.abs(camera.aspect - w / h) > 1e-3) {
@@ -94,5 +94,15 @@ export class Renderer {
     const composer = this.ensureComposer(scene, camera)
     if (composer) composer.render()
     else this.gl.render(scene, camera)
+    if (overlay) {
+      if (Math.abs(overlay.camera.aspect - w / h) > 1e-3) {
+        overlay.camera.aspect = w / h
+        overlay.camera.updateProjectionMatrix()
+      }
+      this.gl.autoClear = false
+      this.gl.clearDepth()
+      this.gl.render(overlay.scene, overlay.camera)
+      this.gl.autoClear = true
+    }
   }
 }

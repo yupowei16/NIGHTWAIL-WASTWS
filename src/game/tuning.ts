@@ -1,7 +1,7 @@
 import { CONFIG, DEFAULT_CONFIG } from './config'
 
 type Mode = 'LIVE' | 'NEXT_ACTION' | 'NEXT_RUN'
-type Boundary = 'jump' | 'dash' | 'run'
+type Boundary = 'dodge' | 'run'
 type Control = { id: string; type: 'number'; category: string; label: string; description: string; unit: string;
   default: number; min: number; max: number; step: number; applyMode: Mode; integrity: 'COSMETIC' | 'GAMEPLAY' }
 type Binding = { control: Control; boundary?: Boundary; read(): number; write(value: number): void }
@@ -11,26 +11,28 @@ function number<S extends keyof typeof CONFIG>(section: S, key: keyof typeof CON
   label: string, min: number, max: number, step: number, unit: string, boundary?: Boundary): void {
   const values = CONFIG[section] as Record<string, number>
   const defaults = DEFAULT_CONFIG[section] as Record<string, number>
-  bindings.push({ control: Object.freeze({ id: `${section}.${key}`, type: 'number', category: section === 'player' ? 'Movement' : section === 'camera' ? 'Camera' : 'Run',
-    label, description: boundary === 'jump' ? 'Applies when the next jump starts.' : boundary === 'dash' ? 'Applies when the next dash starts.' : boundary === 'run' ? 'Applies when a new run starts.' : 'Updates this preview immediately.',
+  bindings.push({ control: Object.freeze({ id: `${section}.${key}`, type: 'number', category: section === 'player' ? 'Hunter' : section === 'camera' ? 'Camera' : section === 'combat' ? 'Combat' : 'Expedition',
+    label, description: boundary === 'dodge' ? 'Applies when the next dodge starts.' : boundary === 'run' ? 'Applies when a new expedition starts.' : 'Updates this preview immediately.',
     unit, default: defaults[key], min, max, step,
     applyMode: boundary === 'run' ? 'NEXT_RUN' : boundary ? 'NEXT_ACTION' : 'LIVE',
     integrity: section === 'camera' ? 'COSMETIC' : 'GAMEPLAY' }), boundary,
     read: () => values[key], write: value => { values[key] = value } })
 }
-number('player', 'walkSpeed', 'Walking speed', 1, 14, 0.5, 'm/s')
-number('player', 'sprintSpeed', 'Sprint speed', 1, 20, 0.5, 'm/s')
-number('player', 'acceleration', 'Acceleration', 12, 120, 1, '')
-number('player', 'airControl', 'Air control', 0, 1, 0.05, '')
-number('player', 'jumpSpeed', 'Jump strength', 4, 16, 0.5, 'm/s', 'jump')
-number('player', 'dashSpeed', 'Dash speed', 8, 30, 1, 'm/s', 'dash')
-number('player', 'dashTime', 'Dash duration', 0.08, 0.4, 0.02, 's', 'dash')
+number('player', 'walkSpeed', 'Walking speed', 1, 12, 0.1, 'm/s')
+number('player', 'sprintSpeed', 'Sprint speed', 1, 16, 0.1, 'm/s')
+number('player', 'staminaRegen', 'Stamina regen', 5, 80, 1, '/s')
+number('player', 'dodgeCost', 'Dodge stamina cost', 0, 60, 1, '')
+number('player', 'dodgeSpeed', 'Dodge speed', 6, 22, 0.5, 'm/s', 'dodge')
+number('player', 'dodgeTime', 'Dodge duration', 0.2, 0.8, 0.02, 's', 'dodge')
+number('player', 'iframeEnd', 'Dodge invulnerability end', 0.05, 0.6, 0.01, 's', 'dodge')
+number('combat', 'playerDamage', 'Player damage multiplier', 0.25, 4, 0.05, '×')
+number('combat', 'monsterDamage', 'Monster damage multiplier', 0, 3, 0.05, '×')
+number('combat', 'telegraphScale', 'Telegraph duration multiplier', 0.5, 2, 0.05, '×')
+number('combat', 'hitstop', 'Hitstop', 0, 0.2, 0.01, 's')
 number('camera', 'fov', 'Field of view', 40, 100, 1, '°')
-number('camera', 'distance', 'Camera distance', 3, 12, 0.1, 'm')
-number('camera', 'follow', 'Camera follow speed', 2, 20, 1, '')
-number('run', 'seconds', 'Time limit', 30, 300, 10, 's', 'run')
-number('run', 'lives', 'Starting lives', 1, 10, 1, '', 'run')
-
+number('camera', 'distance', 'Camera distance', 3, 14, 0.1, 'm')
+number('camera', 'follow', 'Camera follow speed', 2, 24, 1, '')
+number('expedition', 'nodeRespawn', 'Gather node regrow time', 5, 300, 5, 's', 'run')
 const byId = new Map(bindings.map(binding => [binding.control.id, binding]))
 let requested = Object.fromEntries(bindings.map(({ control }) => [control.id, control.default]))
 const valid = (values: Record<string, number>) => values['player.walkSpeed'] <= values['player.sprintSpeed']

@@ -1,121 +1,396 @@
+import { assets, AMB_URL, LAYER_URL, MUSIC_URL, SFX_URL } from './assets'
+
 /**
- * Web Audio mixer with music and SFX buses. Browsers only allow audio after a user gesture, so
- * call `unlock()` from the first click/key press (the title screen does this).
+ * Sample-first audio. Every SFX, ambience bed and music layer streams through `assets`; until
+ * a buffer lands the engine falls back to small synthesised stand-ins, so nothing ever blocks.
  *
- * The starter ships no audio files: SFX are synthesized and the music is a generative ambient
- * pad. To use recorded assets, `load(url)` an AudioBuffer and `playBuffer()` it on either bus.
+ * Adaptive score: a region melodic loop (coast / highlands / caldera, title on the menu) plus a
+ * percussion layer chosen by combat intensity (explore → hunt → boss), all crossfaded.
+ * Browsers only allow audio after a user gesture, so call `unlock()` from the first click.
  */
-export type Sfx = 'pickup' | 'jump' | 'land' | 'hurt' | 'ui' | 'win' | 'lose' | 'dash'
+export type Sfx =
+  | 'swing' | 'heavySwing' | 'hit' | 'bigHit' | 'hurt' | 'dodge' | 'gather' | 'gatherWood' | 'gatherRock' | 'gatherPlant'
+  | 'pickup' | 'craft' | 'upgrade' | 'roar' | 'bossRoar' | 'stomp' | 'carve' | 'ui' | 'uiOpen' | 'win' | 'lose' | 'heal'
+  | 'charge' | 'fire' | 'fireHit' | 'error' | 'tell' | 'step' | 'stepStone' | 'perfect' | 'lockon' | 'stagger' | 'partBreak' | 'down'
+  | 'chop' | 'mine' | 'treeFall' | 'rockBreak'
+  | 'sizzle' | 'searPerfect' | 'eat' | 'snare' | 'pitfall' | 'flash' | 'slingWhirl' | 'slingShot' | 'clue' | 'tracked' | 'page'
+  | 'pistol' | 'rifle' | 'shotgun' | 'sniper' | 'minigun' | 'rpg' | 'explode' | 'nuke' | 'reload' | 'dry' | 'throw' | 'melee'
+  | 'impact' | 'zombie' | 'zombieHurt' | 'zombieAttack' | 'zombieDie' | 'bossSlam' | 'bossDie' | 'thunder'
+  | 'buy' | 'sell' | 'click' | 'save' | 'quest' | 'unlock'
+
+type SampleDef = { file: string; vol: number; pitch?: number; slice?: number }
+const SAMPLES: Partial<Record<Sfx, SampleDef>> = {
+  swing: { file: 'swing_light', vol: 0.55, pitch: 0.08 },
+  heavySwing: { file: 'swing_heavy', vol: 0.7, pitch: 0.06 },
+  hit: { file: 'hit_light', vol: 0.8, pitch: 0.1 },
+  bigHit: { file: 'hit_heavy', vol: 1, pitch: 0.06 },
+  hurt: { file: 'player_hurt', vol: 0.8, pitch: 0.05 },
+  dodge: { file: 'dodge', vol: 0.6, pitch: 0.08 },
+  gather: { file: 'gather_rock', vol: 0.6, pitch: 0.1 },
+  chop: { file: 'chop', vol: 0.8, pitch: 0.12 },
+  mine: { file: 'mine', vol: 0.75, pitch: 0.12 },
+  treeFall: { file: 'tree_fall', vol: 0.9, pitch: 0.05 },
+  rockBreak: { file: 'rock_break', vol: 0.9, pitch: 0.06 },
+  sizzle: { file: 'sizzle', vol: 0.6 },
+  searPerfect: { file: 'sear_perfect', vol: 0.8 },
+  eat: { file: 'eat', vol: 0.8, pitch: 0.05 },
+  snare: { file: 'snare', vol: 0.9, pitch: 0.06 },
+  pitfall: { file: 'pitfall', vol: 0.9 },
+  flash: { file: 'flash', vol: 0.9 },
+  slingWhirl: { file: 'sling_whirl', vol: 0.55 },
+  slingShot: { file: 'sling_shot', vol: 0.8, pitch: 0.08 },
+  clue: { file: 'clue', vol: 0.7, pitch: 0.04 },
+  tracked: { file: 'tracked', vol: 0.8 },
+  page: { file: 'page', vol: 0.7, pitch: 0.08 },
+  gatherWood: { file: 'gather_wood', vol: 0.65, pitch: 0.1 },
+  gatherRock: { file: 'gather_rock', vol: 0.65, pitch: 0.1 },
+  gatherPlant: { file: 'gather_plant', vol: 0.7, pitch: 0.1 },
+  pickup: { file: 'pickup', vol: 0.55, pitch: 0.06 },
+  craft: { file: 'craft', vol: 0.8 },
+  upgrade: { file: 'camp_upgrade', vol: 0.9 },
+  roar: { file: 'roar_beast', vol: 0.75, pitch: 0.12 },
+  bossRoar: { file: 'roar_boss', vol: 1 },
+  stomp: { file: 'slam', vol: 0.85, pitch: 0.08 },
+  carve: { file: 'carve', vol: 0.7, pitch: 0.08 },
+  ui: { file: 'ui_click', vol: 0.45, pitch: 0.04 },
+  uiOpen: { file: 'ui_open', vol: 0.55 },
+  win: { file: 'signal_ignite', vol: 1 },
+  lose: { file: 'faint', vol: 0.8 },
+  heal: { file: 'heal', vol: 0.7 },
+  fire: { file: 'fire_launch', vol: 0.75, pitch: 0.08 },
+  fireHit: { file: 'fire_impact', vol: 0.8, pitch: 0.08 },
+  tell: { file: 'telegraph', vol: 0.5 },
+  step: { file: 'steps_grass', vol: 0.25, pitch: 0.12, slice: 0.32 },
+  stepStone: { file: 'steps_stone', vol: 0.25, pitch: 0.12, slice: 0.32 },
+  perfect: { file: 'perfect_dodge', vol: 0.8 },
+  lockon: { file: 'lockon', vol: 0.5 },
+  stagger: { file: 'stagger', vol: 0.8 },
+  partBreak: { file: 'part_break', vol: 0.95 },
+  down: { file: 'creature_down', vol: 0.8, pitch: 0.06 },
+  impact: { file: 'hit_light', vol: 0.6, pitch: 0.18 },
+  melee: { file: 'swing_heavy', vol: 0.75, pitch: 0.1 },
+  zombie: { file: 'roar_beast', vol: 0.6, pitch: 0.16 },
+  zombieAttack: { file: 'swing_light', vol: 0.6, pitch: 0.14 },
+  zombieDie: { file: 'creature_down', vol: 0.8, pitch: 0.1 },
+  bossSlam: { file: 'slam', vol: 1, pitch: 0.04 },
+  bossDie: { file: 'roar_boss', vol: 1, pitch: 0.06 },
+  click: { file: 'ui_click', vol: 0.4, pitch: 0.05 },
+  sell: { file: 'pickup', vol: 0.6, pitch: 0.1 },
+  quest: { file: 'tracked', vol: 0.7 },
+  unlock: { file: 'camp_upgrade', vol: 0.85 },
+}
+
+type Loop = { url: string; gain: GainNode; src?: AudioBufferSourceNode; target: number }
 
 export class Audio {
   readonly ctx: AudioContext
   private master: GainNode
   private music: GainNode
   private sfx: GainNode
-  private musicTimer = 0
+  private amb: GainNode
+  private comp: DynamicsCompressorNode
+  private noise?: AudioBuffer
+  private loops = new Map<string, Loop>()
   private musicOn = false
-  private buffers = new Map<string, AudioBuffer>()
+  private synthTimer = 0
+  private lastPlay = new Map<Sfx, number>()
+  /** 0 = explore, 1 = combat, 2 = boss. Shapes the score. */
+  intensity = 0
+  region: 'coast' | 'highlands' | 'caldera' = 'coast'
+  onTitle = true
+  private lowHealth = 0
 
   constructor() {
     this.ctx = new AudioContext()
     this.master = this.ctx.createGain()
     this.music = this.ctx.createGain()
     this.sfx = this.ctx.createGain()
+    this.amb = this.ctx.createGain()
+    this.comp = this.ctx.createDynamicsCompressor()
+    this.comp.threshold.value = -14
+    this.comp.ratio.value = 4
     this.music.connect(this.master)
-    this.sfx.connect(this.master)
+    this.sfx.connect(this.comp).connect(this.master)
+    this.amb.connect(this.master)
     this.master.connect(this.ctx.destination)
+    assets.setAudioContext(this.ctx)
   }
 
   unlock(): void {
     if (this.ctx.state === 'suspended') void this.ctx.resume()
   }
 
-  /** Volumes in 0..1. */
   setVolumes(music: number, sfx: number, muted = false): void {
     const t = this.ctx.currentTime
-    this.music.gain.setTargetAtTime(muted ? 0 : music * 0.55, t, 0.05)
-    this.sfx.gain.setTargetAtTime(muted ? 0 : sfx * 0.8, t, 0.05)
+    this.master.gain.setTargetAtTime(muted ? 0 : 1, t, 0.05)
+    this.music.gain.setTargetAtTime(music * 0.7, t, 0.05)
+    this.sfx.gain.setTargetAtTime(sfx * 0.9, t, 0.05)
+    this.amb.gain.setTargetAtTime(sfx * 0.55, t, 0.05)
   }
 
-  async load(url: string): Promise<AudioBuffer> {
-    const cached = this.buffers.get(url)
-    if (cached) return cached
-    const data = await (await fetch(url)).arrayBuffer()
-    const buffer = await this.ctx.decodeAudioData(data)
-    this.buffers.set(url, buffer)
-    return buffer
-  }
-
-  playBuffer(buffer: AudioBuffer, bus: 'music' | 'sfx' = 'sfx', loop = false): AudioBufferSourceNode {
-    const src = this.ctx.createBufferSource()
-    src.buffer = buffer
-    src.loop = loop
-    src.connect(bus === 'music' ? this.music : this.sfx)
-    src.start()
-    return src
-  }
-
-  play(name: Sfx): void {
+  // ─── SFX ────────────────────────────────────────────────────────────────────
+  play(name: Sfx, strength = 1): void {
     if (this.ctx.state !== 'running') return
-    const t = this.ctx.currentTime
-    const tone = (freq: number, end: number, dur: number, type: OscillatorType, vol: number, delay = 0) => {
-      const o = this.ctx.createOscillator()
+    const now = this.ctx.currentTime
+    // Avoid machine-gun stacking of the same sample within 40 ms.
+    if ((this.lastPlay.get(name) ?? -1) > now - 0.04) return
+    this.lastPlay.set(name, now)
+    const def = SAMPLES[name]
+    const buf = def ? assets.sound(SFX_URL(def.file)) : undefined
+    if (def && buf) {
+      const src = this.ctx.createBufferSource()
+      src.buffer = buf
+      src.playbackRate.value = 1 + (Math.random() * 2 - 1) * (def.pitch ?? 0)
       const g = this.ctx.createGain()
-      o.type = type
-      o.frequency.setValueAtTime(freq, t + delay)
-      o.frequency.exponentialRampToValueAtTime(Math.max(end, 20), t + delay + dur)
-      g.gain.setValueAtTime(0.0001, t + delay)
-      g.gain.exponentialRampToValueAtTime(vol, t + delay + 0.012)
-      g.gain.exponentialRampToValueAtTime(0.0001, t + delay + dur)
-      o.connect(g).connect(this.sfx)
-      o.start(t + delay)
-      o.stop(t + delay + dur + 0.05)
+      g.gain.value = def.vol * Math.min(1.4, strength)
+      src.connect(g).connect(this.sfx)
+      if (def.slice) {
+        const off = Math.random() * Math.max(0, buf.duration - def.slice)
+        g.gain.setValueAtTime(def.vol * strength, now + def.slice - 0.05)
+        g.gain.linearRampToValueAtTime(0, now + def.slice)
+        src.start(now, off, def.slice)
+      } else src.start(now)
+      return
     }
+    this.synth(name, strength)
+  }
+
+  private noiseBuffer(): AudioBuffer {
+    if (this.noise) return this.noise
+    const len = this.ctx.sampleRate * 2
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate)
+    const d = buf.getChannelData(0)
+    for (let i = 0; i < len; i += 1) d[i] = Math.random() * 2 - 1
+    this.noise = buf
+    return buf
+  }
+
+  private tone(freq: number, end: number, dur: number, type: OscillatorType, vol: number, delay = 0, out: AudioNode = this.sfx): void {
+    const t = this.ctx.currentTime + delay
+    const o = this.ctx.createOscillator()
+    const g = this.ctx.createGain()
+    o.type = type
+    o.frequency.setValueAtTime(freq, t)
+    o.frequency.exponentialRampToValueAtTime(Math.max(end, 20), t + dur)
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    o.connect(g).connect(out)
+    o.start(t)
+    o.stop(t + dur + 0.05)
+  }
+
+  private burst(dur: number, vol: number, type: BiquadFilterType, f0: number, f1: number, delay = 0, q = 1): void {
+    const t = this.ctx.currentTime + delay
+    const src = this.ctx.createBufferSource()
+    src.buffer = this.noiseBuffer()
+    const f = this.ctx.createBiquadFilter()
+    f.type = type
+    f.Q.value = q
+    f.frequency.setValueAtTime(f0, t)
+    f.frequency.exponentialRampToValueAtTime(Math.max(f1, 20), t + dur)
+    const g = this.ctx.createGain()
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    src.connect(f).connect(g).connect(this.sfx)
+    src.start(t, Math.random())
+    src.stop(t + dur + 0.05)
+  }
+
+  /** Synth stand-ins (used until samples stream in, and for tiny UI blips). */
+  private synth(name: Sfx, s: number): void {
     switch (name) {
-      case 'pickup': tone(880, 1320, 0.12, 'triangle', 0.35); tone(1320, 1760, 0.16, 'sine', 0.25, 0.06); break
-      case 'jump': tone(300, 620, 0.14, 'square', 0.12); break
-      case 'land': tone(160, 70, 0.1, 'sine', 0.25); break
-      case 'hurt': tone(220, 90, 0.28, 'sawtooth', 0.22); break
-      case 'ui': tone(660, 700, 0.06, 'triangle', 0.18); break
-      case 'dash': tone(500, 180, 0.18, 'sawtooth', 0.1); break
-      case 'win': [523, 659, 784, 1047].forEach((f, i) => tone(f, f * 1.01, 0.3, 'triangle', 0.25, i * 0.11)); break
-      case 'lose': [392, 330, 262].forEach((f, i) => tone(f, f * 0.98, 0.38, 'sine', 0.25, i * 0.16)); break
+      case 'swing': this.burst(0.16, 0.22 * s, 'bandpass', 900, 2600, 0, 1.4); break
+      case 'heavySwing': this.burst(0.3, 0.3 * s, 'bandpass', 500, 1800, 0, 1.1); break
+      case 'hit': this.burst(0.09, 0.5 * s, 'lowpass', 2400, 500); this.tone(190, 70, 0.12, 'triangle', 0.35 * s); break
+      case 'bigHit': case 'partBreak': this.burst(0.22, 0.7, 'lowpass', 1800, 200); this.tone(120, 40, 0.3, 'sine', 0.6); break
+      case 'hurt': this.burst(0.2, 0.45, 'lowpass', 1400, 300); break
+      case 'dodge': this.burst(0.22, 0.2, 'highpass', 1200, 3000, 0, 0.7); break
+      case 'gather': case 'gatherWood': case 'gatherRock': case 'gatherPlant': case 'chop': case 'mine': case 'treeFall': case 'rockBreak': case 'snare': case 'pitfall': case 'page': case 'sizzle': case 'eat': this.burst(0.07, 0.35, 'bandpass', 1800, 900, 0, 2); break
+      case 'pickup': this.tone(880, 1320, 0.12, 'triangle', 0.14); break
+      case 'flash': this.burst(0.35, 0.6, 'highpass', 800, 5000, 0, 0.8); break
+      case 'slingWhirl': this.burst(0.4, 0.15, 'bandpass', 600, 1400, 0, 2); break
+      case 'slingShot': this.burst(0.12, 0.35, 'bandpass', 1500, 3000, 0, 1.2); break
+      case 'clue': case 'tracked': case 'searPerfect': [660, 990].forEach((f, i) => this.tone(f, f, 0.2, 'triangle', 0.16, i * 0.07)); break
+      case 'carve': this.burst(0.12, 0.4, 'bandpass', 1200, 400, 0, 2); break
+      case 'craft': [523, 659, 784].forEach((f, i) => this.tone(f, f, 0.22, 'triangle', 0.22, i * 0.08)); break
+      case 'upgrade': [392, 523, 659, 784, 1047].forEach((f, i) => this.tone(f, f * 1.005, 0.5, 'triangle', 0.22, i * 0.12)); break
+      case 'roar': case 'bossRoar': this.burst(1.1, 0.55, 'lowpass', 700, 180, 0, 2); this.tone(90, 55, 1.1, 'sawtooth', 0.22); break
+      case 'stomp': this.tone(70, 30, 0.45, 'sine', 0.7 * s); this.burst(0.35, 0.4 * s, 'lowpass', 500, 60); break
+      case 'ui': case 'lockon': this.tone(660, 720, 0.06, 'triangle', 0.16); break
+      case 'uiOpen': this.tone(440, 660, 0.1, 'triangle', 0.14); break
+      case 'error': this.tone(220, 180, 0.14, 'square', 0.1); break
+      case 'heal': [523, 784, 1047].forEach((f, i) => this.tone(f, f * 1.02, 0.35, 'sine', 0.2, i * 0.09)); break
+      case 'charge': this.tone(220 * s, 440 * s, 0.18, 'triangle', 0.14); break
+      case 'fire': case 'fireHit': this.burst(0.8, 0.35, 'bandpass', 600, 1400, 0, 0.6); break
+      case 'tell': this.tone(1320, 1320, 0.08, 'sine', 0.1); this.tone(990, 990, 0.1, 'sine', 0.08, 0.07); break
+      case 'step': case 'stepStone': this.burst(0.05, 0.05 * s, 'lowpass', 800, 300); break
+      case 'perfect': this.tone(1200, 2400, 0.25, 'sine', 0.2); break
+      case 'stagger': this.tone(900, 700, 0.3, 'triangle', 0.18); break
+      case 'down': this.tone(160, 60, 0.6, 'sawtooth', 0.15); break
+      case 'pistol': this.burst(0.16, 0.85 * s, 'bandpass', 1900, 380, 0, 0.8); this.tone(160, 48, 0.16, 'square', 0.28 * s); break
+      case 'rifle': this.burst(0.12, 0.75 * s, 'bandpass', 2300, 520, 0, 0.7); this.tone(130, 42, 0.12, 'square', 0.24 * s); break
+      case 'shotgun': this.burst(0.32, 0.95 * s, 'lowpass', 1300, 110); this.tone(95, 34, 0.3, 'sine', 0.55 * s); break
+      case 'sniper': this.burst(0.55, 0.9 * s, 'lowpass', 2800, 70); this.tone(72, 28, 0.5, 'sine', 0.65 * s); break
+      case 'minigun': this.burst(0.07, 0.55 * s, 'bandpass', 1700, 620, 0, 0.6); this.tone(150, 60, 0.06, 'square', 0.16 * s); break
+      case 'rpg': this.burst(0.6, 0.8 * s, 'lowpass', 950, 90); this.tone(120, 38, 0.55, 'sawtooth', 0.35 * s); break
+      case 'explode': this.burst(1.0, 1 * s, 'lowpass', 1000, 38); this.tone(62, 24, 0.9, 'sine', 0.8 * s); this.burst(0.4, 0.5, 'highpass', 2400, 600, 0.02, 0.7); break
+      case 'nuke': this.burst(2.2, 1 * s, 'lowpass', 1400, 26); this.tone(46, 18, 1.9, 'sine', 0.9 * s); this.burst(0.7, 0.6, 'highpass', 3000, 400, 0.05, 0.6); break
+      case 'reload': this.tone(620, 900, 0.05, 'square', 0.08); this.tone(520, 760, 0.05, 'square', 0.08, 0.14); this.burst(0.05, 0.12, 'bandpass', 2400, 1800, 0.26, 2); break
+      case 'dry': this.tone(190, 140, 0.05, 'square', 0.12); break
+      case 'throw': this.burst(0.22, 0.25 * s, 'bandpass', 800, 2100, 0, 1.4); break
+      case 'zombie': this.tone(112 * s, 66, 0.85, 'sawtooth', 0.24); this.burst(0.8, 0.3, 'lowpass', 640, 150, 0, 2); break
+      case 'zombieHurt': this.tone(190, 120, 0.18, 'sawtooth', 0.16); break
+      case 'zombieDie': this.tone(140, 46, 0.55, 'sawtooth', 0.2); this.burst(0.5, 0.25, 'lowpass', 700, 120); break
+      case 'bossDie': this.tone(82, 26, 1.6, 'sawtooth', 0.4); this.burst(1.4, 0.5, 'lowpass', 600, 40); break
+      case 'thunder': this.burst(2.4, 0.55 * s, 'lowpass', 640, 36, 0, 1); this.tone(52, 24, 2, 'sine', 0.32 * s); break
+      case 'buy': this.tone(880, 880, 0.08, 'triangle', 0.15); this.tone(1320, 1320, 0.12, 'triangle', 0.13, 0.07); break
+      case 'sell': this.tone(1046, 784, 0.12, 'triangle', 0.14); break
+      case 'save': [523, 659, 784].forEach((f, i) => this.tone(f, f, 0.18, 'sine', 0.14, i * 0.06)); break
+      case 'unlock': [392, 523, 659, 784].forEach((f, i) => this.tone(f, f, 0.4, 'triangle', 0.2, i * 0.1)); break
+      case 'win': [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, f * 1.01, 0.6, 'triangle', 0.25, i * 0.14)); break
+      case 'lose': [392, 330, 262, 196].forEach((f, i) => this.tone(f, f * 0.98, 0.5, 'sine', 0.25, i * 0.2)); break
     }
   }
 
-  /** Generative ambient pad: slow chord changes on a pentatonic set, scheduled ahead of time. */
-  startMusic(): void {
-    if (this.musicOn) return
-    this.musicOn = true
-    const chords = [[220, 277.2, 329.6], [196, 246.9, 293.7], [174.6, 220, 261.6], [196, 261.6, 329.6]]
-    let bar = 0
-    const schedule = () => {
-      if (!this.musicOn) return
-      const t = this.ctx.currentTime + 0.05
-      const chord = chords[bar % chords.length]
-      for (const f of chord) {
-        for (const detune of [-6, 6]) {
-          const o = this.ctx.createOscillator()
-          const g = this.ctx.createGain()
-          o.type = 'sine'
-          o.frequency.value = f / 2
-          o.detune.value = detune
-          g.gain.setValueAtTime(0.0001, t)
-          g.gain.linearRampToValueAtTime(0.05, t + 1.2)
-          g.gain.linearRampToValueAtTime(0.0001, t + 4.2)
-          o.connect(g).connect(this.music)
-          o.start(t)
-          o.stop(t + 4.4)
-        }
-      }
-      bar += 1
-      this.musicTimer = window.setTimeout(schedule, 3600)
+  // ─── Loops (music layers + ambience) ─────────────────────────────────────────
+  private loop(url: string, bus: GainNode): Loop {
+    let l = this.loops.get(url)
+    if (!l) {
+      const gain = this.ctx.createGain()
+      gain.gain.value = 0
+      gain.connect(bus)
+      l = { url, gain, target: 0 }
+      this.loops.set(url, l)
     }
-    schedule()
+    return l
+  }
+
+  private drive(l: Loop, target: number, tc = 1.2): void {
+    l.target = target
+    if (target > 0.001 && !l.src && this.ctx.state === 'running') {
+      const buf = assets.sound(l.url)
+      if (buf) {
+        const src = this.ctx.createBufferSource()
+        src.buffer = buf
+        src.loop = true
+        src.connect(l.gain)
+        src.start(this.ctx.currentTime + 0.02, Math.random() * buf.duration * 0.5)
+        l.src = src
+      } else {
+        assets.onReady(l.url, () => {})
+      }
+    }
+    l.gain.gain.setTargetAtTime(l.src ? target : 0, this.ctx.currentTime, tc)
+  }
+
+  setAmbience(w: { coast: number; highlands: number; caldera: number }, nearSea: number, atCamp = 0): void {
+    this.region = w.caldera > 0.5 ? 'caldera' : w.highlands > 0.5 ? 'highlands' : 'coast'
+    if (this.ctx.state !== 'running') return
+    this.drive(this.loop(AMB_URL('jungle'), this.amb), 0.55 * w.coast)
+    this.drive(this.loop(AMB_URL('ocean'), this.amb), 0.7 * nearSea)
+    this.drive(this.loop(AMB_URL('highlands'), this.amb), 0.55 * w.highlands)
+    this.drive(this.loop(AMB_URL('caldera'), this.amb), 0.6 * w.caldera)
+    this.drive(this.loop(AMB_URL('camp'), this.amb), 0.5 * atCamp)
+    this.drive(this.loop(SFX_URL('heartbeat'), this.sfx), this.lowHealth * 0.8, 0.3)
+    this.updateMusic()
+  }
+
+  private lx = 0
+  private ly = 0
+  private lz = 0
+  private rain?: { gain: GainNode }
+
+  setListener(p: { x: number; y: number; z: number }): void {
+    this.lx = p.x
+    this.ly = p.y
+    this.lz = p.z
+  }
+
+  /** 依距離衰減的世界音效（殭屍、Boss、腳步）。 */
+  playAt(name: Sfx, p: { x: number; y: number; z: number }, range = 20): void {
+    const d = Math.hypot(p.x - this.lx, p.y - this.ly, p.z - this.lz)
+    if (d > range) return
+    const v = Math.pow(1 - d / range, 1.4)
+    this.play(name, 0.2 + v * 1.1)
+  }
+
+  /** 夜間環境音：依區域混合森林、城市、沙漠、湖畔底噪與雨聲。 */
+  setNightAmbience(region: 'forest' | 'city' | 'desert' | 'lake' | 'hills', rain: number): void {
+    if (this.ctx.state !== 'running') return
+    const forest = region === 'forest' ? 0.6 : region === 'hills' ? 0.35 : 0.12
+    const city = region === 'city' ? 0.5 : 0
+    const desert = region === 'desert' ? 0.55 : 0
+    const lake = region === 'lake' ? 0.65 : 0
+    this.drive(this.loop(AMB_URL('jungle'), this.amb), forest)
+    this.drive(this.loop(AMB_URL('highlands'), this.amb), city)
+    this.drive(this.loop(AMB_URL('caldera'), this.amb), desert)
+    this.drive(this.loop(AMB_URL('ocean'), this.amb), lake)
+    this.setRain(rain)
+    this.updateMusic()
+  }
+
+  private setRain(v: number): void {
+    if (!this.rain && v > 0.01) {
+      const src = this.ctx.createBufferSource()
+      src.buffer = this.noiseBuffer()
+      src.loop = true
+      const f = this.ctx.createBiquadFilter()
+      f.type = 'bandpass'
+      f.frequency.value = 1400
+      f.Q.value = 0.5
+      const f2 = this.ctx.createBiquadFilter()
+      f2.type = 'lowpass'
+      f2.frequency.value = 5200
+      const gain = this.ctx.createGain()
+      gain.gain.value = 0
+      src.connect(f).connect(f2).connect(gain).connect(this.amb)
+      src.start(this.ctx.currentTime + 0.05, Math.random())
+      this.rain = { gain }
+    }
+    this.rain?.gain.gain.setTargetAtTime(v * 0.24, this.ctx.currentTime, 1.2)
+  }
+
+  /** 0..1 — fades in the heartbeat loop as health gets critical. */
+  setLowHealth(v: number): void { this.lowHealth = v }
+
+  startMusic(): void {
+    this.musicOn = true
+    this.updateMusic()
+    if (!this.synthTimer) this.synthTimer = window.setInterval(() => this.updateMusic(), 500)
   }
 
   stopMusic(): void {
     this.musicOn = false
-    clearTimeout(this.musicTimer)
+    for (const l of this.loops.values()) if (l.gain.context && [MUSIC_URL('title'), MUSIC_URL('coast'), MUSIC_URL('highlands'), MUSIC_URL('caldera'), LAYER_URL('explore_perc'), LAYER_URL('hunt_drums'), LAYER_URL('boss_drums')].includes(l.url)) this.drive(l, 0, 0.6)
+  }
+
+  /** Victory sting: duck everything and play the fanfare once. */
+  playVictory(): void {
+    this.stopMusic()
+    const buf = assets.sound(MUSIC_URL('victory'))
+    if (!buf) { this.synth('win', 1); return }
+    const src = this.ctx.createBufferSource()
+    src.buffer = buf
+    const g = this.ctx.createGain()
+    g.gain.value = 0.9
+    src.connect(g).connect(this.music)
+    src.start()
+  }
+
+  private updateMusic(): void {
+    if (this.ctx.state !== 'running') return
+    const on = this.musicOn ? 1 : 0
+    const title = this.onTitle
+    const I = this.intensity
+    const melodic = title ? 0 : I >= 2 ? 0.25 : I >= 1 ? 0.45 : 0.75
+    this.drive(this.loop(MUSIC_URL('title'), this.music), on * (title ? 0.9 : 0), 1.5)
+    this.drive(this.loop(MUSIC_URL('coast'), this.music), on * melodic * (this.region === 'coast' ? 1 : 0), 2)
+    this.drive(this.loop(MUSIC_URL('highlands'), this.music), on * melodic * (this.region === 'highlands' ? 1 : 0), 2)
+    this.drive(this.loop(MUSIC_URL('caldera'), this.music), on * melodic * (this.region === 'caldera' ? 1 : 0), 2)
+    this.drive(this.loop(LAYER_URL('explore_perc'), this.music), on * (!title && I < 1 ? 0.35 : 0), 1.5)
+    this.drive(this.loop(LAYER_URL('hunt_drums'), this.music), on * (!title && I >= 1 && I < 2 ? 0.8 : 0), 0.6)
+    this.drive(this.loop(LAYER_URL('boss_drums'), this.music), on * (!title && I >= 2 ? 0.95 : 0), 0.5)
   }
 }

@@ -1,575 +1,614 @@
-import type { Audio } from '../engine/audio'
-import type { I18n } from '../engine/i18n'
-import type { Input } from '../engine/input'
-import { insertScore, type Locale, type Quality, type SaveData, type SaveStore } from '../engine/save'
-import { CONFIG } from '../game/config'
-import type { Compass, Hint } from '../game/game'
-import { formatClock, stars, type RunState } from '../game/rules'
+import { AMMO_NAMES, AMMO_PACK, ITEMS, WEAPONS, type AmmoId, type ItemId, type WeaponId } from '../game/data'
+import type { Inv } from '../game/state'
+import { itemCount, ownedWeapons } from '../game/state'
+import type { Stock } from '../game/shop'
+import type { Quality, SaveData } from '../engine/save'
 
-export type Screen = 'boot' | 'title' | 'hud' | 'pause' | 'settings' | 'leaderboard' | 'results'
+export type Screen = 'boot' | 'title' | 'hud' | 'pause' | 'inventory' | 'shop' | 'map' | 'death' | 'help'
 
-export type UiActions = {
-  play(): void
+export type HudState = {
+  hp: number
+  maxHp: number
+  stamina: number
+  maxStamina: number
+  money: number
+  weapon: string
+  ammo: string
+  ammoName: string
+  slots: { slot: number; name: string; owned: boolean; active: boolean }[]
+  region: string
+  clock: string
+  weather: string
+  boss: { name: string; ratio: number } | null
+  reload: number
+  sprinting: boolean
+  exhausted: boolean
+  kills: number
+  progress: number
+}
+
+export type ShopView = {
+  id: 'city' | 'lake' | 'desert'
+  name: string
+  sub: string
+  stock: Stock[]
+  inv: Inv
+  restock: number
+}
+
+export type TitleStats = {
+  hasSave: boolean
+  money: number
+  kills: number
+  explored: number
+  savedAt: number
+}
+
+export type DeathStats = {
+  kills: number
+  headshots: number
+  money: number
+  seconds: number
+  explored: number
+  boss: boolean
+}
+
+export type UiHooks = {
+  startNew(): void
+  continueGame(): void
   resume(): void
   restart(): void
-  quit(): void
-  settings(patch: Partial<SaveData>): void
+  toTitle(): void
+  close(): void
+  useItem(id: ItemId): void
+  dropItem(id: ItemId): void
+  equip(id: WeaponId): void
+  sellWeapon(id: WeaponId): void
+  buyWeapon(id: WeaponId): void
+  buyAmmo(id: AmmoId): void
+  buyItem(id: ItemId): void
+  sellItem(id: ItemId): void
+  setSetting<K extends keyof SaveData>(k: K, v: SaveData[K]): void
 }
 
-const ICON = {
-  core: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 21 12 12 23 3 12Z" fill="currentColor"/><path d="M12 1 21 12H3Z" fill="#fff" opacity=".35"/></svg>',
-  cell: '<svg viewBox="0 0 20 30" aria-hidden="true"><rect x="6" y="0" width="8" height="4" rx="1.5" fill="currentColor"/><rect x="1.5" y="4" width="17" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><rect class="fill" x="5" y="8" width="10" height="17" rx="2" fill="currentColor"/></svg>',
-  star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6Z" fill="currentColor"/></svg>',
-  arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 20 12 15 4 20Z" fill="currentColor"/></svg>',
-  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1.5" fill="currentColor"/></svg>',
-}
+const fmt = (n: number) => n.toLocaleString('zh-TW')
 
-/** Glyphs for control hints, per input method. */
-const GLYPH = {
-  keyboard: { keys: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>', jump: '<kbd class="wide">Space</kbd>', dash: '<kbd>F</kbd>', select: '<kbd>Enter</kbd>', back: '<kbd>Esc</kbd>' },
-  gamepad: { keys: '<kbd class="round">L</kbd>', stickR: '<kbd class="round">R</kbd>', jump: '<kbd class="round a">A</kbd>', dash: '<kbd class="round x">X</kbd>', select: '<kbd class="round a">A</kbd>', back: '<kbd class="round b">B</kbd>' },
+function esc(s: string): string {
+  return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string))
 }
 
 /**
- * DOM game UI: title, HUD, pause, settings, results and leaderboard as HTML/CSS layered over the
- * canvas. Every screen is keyboard-, gamepad- and touch-navigable; text comes from i18n keys and
- * re-renders on language change.
+ * 全部 DOM 介面：標題、HUD、背包、商店、地圖、暫停、死亡與設定。
+ * 遊戲只透過 hooks 接收操作，介面本身不持有遊戲邏輯。
  */
 export class Ui {
+  readonly root: HTMLElement
+  readonly minimap: HTMLCanvasElement
+  readonly mapCanvas: HTMLCanvasElement
   screen: Screen = 'boot'
-  private readonly root: HTMLElement
-  private readonly stack: Screen[] = []
-  private hudCache = new Map<string, string>()
-  private hintKey: Hint | null = null
-  private navRepeat = 0
-  private lastRun?: RunState
-  private savedRank = -1
-  private stormShown = false
-  private lastMethod = ''
+  private hooks?: UiHooks
+  private inv?: Inv
+  private shop?: ShopView
+  private settingsOpen = false
+  private shopTab: 'weapon' | 'ammo' | 'item' = 'weapon'
+  private toastList: { el: HTMLElement; t: number }[] = []
+  private lastHud = ''
+  private saveT = 0
+  private damageT = 0
 
-  constructor(
-    private readonly i18n: I18n,
-    private readonly save: SaveStore,
-    private readonly audio: Audio,
-    private readonly input: Input,
-    private readonly actions: UiActions,
-  ) {
-    this.root = document.getElementById('ui')!
-    this.root.innerHTML = this.template()
-    this.root.addEventListener('click', e => this.onClick(e))
-    this.root.addEventListener('input', e => this.onInput(e))
-    this.root.addEventListener('focusin', e => {
-      if ((e.target as HTMLElement).matches('.btn, .seg button, .toggle')) this.audio.play('ui')
-    })
-    window.addEventListener('keydown', e => this.onKey(e))
-    i18n.onChange(() => this.translate())
-    this.translate()
-    this.refreshSettings()
+  constructor(container: HTMLElement) {
+    this.root = container
+    this.root.innerHTML = TEMPLATE
+    this.minimap = this.q<HTMLCanvasElement>('.minimap')
+    this.mapCanvas = this.q<HTMLCanvasElement>('.map-canvas')
+    this.minimap.width = 176
+    this.minimap.height = 176
+    this.bind()
   }
 
-  // ─── screens ────────────────────────────────────────────────────────────
-
-  show(screen: Screen): void {
-    this.stack.length = 0
-    this.setScreen(screen)
+  setHooks(h: UiHooks): void {
+    this.hooks = h
   }
 
-  /** Open an overlay screen (settings, leaderboard) that returns to the current one on Back. */
-  push(screen: Screen): void {
-    this.stack.push(this.screen)
-    this.setScreen(screen)
+  private q<T extends HTMLElement>(sel: string): T {
+    return this.root.querySelector(sel) as T
   }
 
-  back(): void {
-    const prev = this.stack.pop()
-    if (prev) this.setScreen(prev)
-    else if (this.screen === 'pause') this.actions.resume()
-  }
-
-  private setScreen(screen: Screen): void {
-    this.screen = screen
-    for (const el of this.root.querySelectorAll<HTMLElement>('[data-screen]')) {
-      const active = el.dataset.screen === screen || (el.dataset.screen === 'hud' && (screen === 'pause' || screen === 'results' || (screen === 'settings' && this.stack.includes('pause'))))
-      el.classList.toggle('is-active', active)
-      el.setAttribute('aria-hidden', String(!active))
-    }
-    this.root.dataset.activeScreen = screen
-    if (screen === 'title') this.renderBest()
-    if (screen === 'leaderboard') this.renderLeaderboard()
-    if (screen === 'hud') this.stormShown = false
-    // Focus the first control so keyboard and gamepad players can act immediately.
-    requestAnimationFrame(() => {
-      const first = this.navItems()[0]
-      if (first && this.input.method !== 'touch') first.focus({ preventScroll: true })
-      else (document.activeElement as HTMLElement | null)?.blur?.()
-    })
-  }
-
-  setBootProgress(progress: number): void {
-    const bar = this.q<HTMLElement>('.boot-bar i')
-    bar.style.transform = `scaleX(${Math.max(0.04, Math.min(1, progress))})`
-  }
-
-  // ─── HUD ────────────────────────────────────────────────────────────────
-
-  updateHud(run: RunState, compass: Compass | null): void {
-    this.set('cores', `${run.collected}<small>/${run.total}</small>`)
-    this.set('score', run.score.toLocaleString(this.i18n.locale))
-    this.set('clock', formatClock(run.timeLeft))
-    const low = run.timeLeft <= CONFIG.drones.rageAt
-    this.q('.hud-clock').classList.toggle('is-low', low)
-    if (low && !this.stormShown && run.phase === 'playing') {
-      this.stormShown = true
-      this.banner(this.i18n.t('hud.storm'))
-    }
-    const cells = this.q('.hud-cells')
-    if (cells.childElementCount !== CONFIG.run.lives) {
-      cells.innerHTML = `<span class="hud-cell">${ICON.cell}</span>`.repeat(CONFIG.run.lives)
-    }
-    for (const [i, cell] of this.qa('.hud-cell').entries()) cell.classList.toggle('is-empty', i >= run.lives)
-
-    const combo = this.q('.hud-combo')
-    combo.classList.toggle('is-active', run.combo > 1)
-    if (run.combo > 1) {
-      if (this.set('combo', `×${run.combo}`)) {
-        combo.classList.remove('pop')
-        void combo.offsetWidth
-        combo.classList.add('pop')
+  private bind(): void {
+    this.root.addEventListener('click', e => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')
+      if (!el || !this.hooks) return
+      const act = el.dataset.act!
+      const id = el.dataset.id ?? ''
+      this.click()
+      if (act === 'new') this.hooks.startNew()
+      else if (act === 'continue') this.hooks.continueGame()
+      else if (act === 'resume') this.hooks.resume()
+      else if (act === 'restart') this.hooks.restart()
+      else if (act === 'title') this.hooks.toTitle()
+      else if (act === 'close') this.hooks.close()
+      else if (act === 'settings') this.toggleSettings()
+      else if (act === 'shopTab') {
+        this.shopTab = id as 'weapon' | 'ammo' | 'item'
+        this.renderShop()
+      } else if (act === 'equip') this.hooks.equip(id as WeaponId)
+      else if (act === 'use') this.hooks.useItem(id as ItemId)
+      else if (act === 'drop') this.hooks.dropItem(id as ItemId)
+      else if (act === 'buyw') this.hooks.buyWeapon(id as WeaponId)
+      else if (act === 'buya') this.hooks.buyAmmo(id as AmmoId)
+      else if (act === 'buyi') this.hooks.buyItem(id as ItemId)
+      else if (act === 'sellw') this.hooks.sellWeapon(id as WeaponId)
+      else if (act === 'selli') this.hooks.sellItem(id as ItemId)
+      else if (act === 'quality') this.hooks.setSetting('quality', id as Quality)
+      else if (act === 'mute') {
+        const btn = el
+        const muted = btn.dataset.muted === '1'
+        btn.dataset.muted = muted ? '0' : '1'
+        btn.textContent = muted ? '音效：開' : '音效：關'
+        this.hooks.setSetting('muted', !muted)
       }
-      this.q<HTMLElement>('.hud-combo-bar i').style.transform = `scaleX(${run.comboTimer / CONFIG.score.comboWindow})`
+    })
+    this.root.addEventListener('input', e => {
+      const el = e.target as HTMLInputElement
+      const key = el.dataset.set as keyof SaveData | undefined
+      if (!key || !this.hooks) return
+      if (key === 'musicVolume' || key === 'sfxVolume' || key === 'sensitivity') {
+        const v = Number(el.value)
+        this.hooks.setSetting(key, v as SaveData[typeof key])
+        const label = el.parentElement?.querySelector('output')
+        if (label) label.textContent = key === 'sensitivity' ? v.toFixed(2) : `${Math.round(v * 100)}%`
+      }
+    })
+    this.root.addEventListener('change', e => {
+      const el = e.target as HTMLInputElement
+      if (el.dataset.check === 'invertY' && this.hooks) this.hooks.setSetting('invertY', el.checked)
+      if (el.dataset.check === 'reducedMotion' && this.hooks) this.hooks.setSetting('reducedMotion', el.checked)
+      if (el.dataset.check === 'flashlight' && this.hooks) this.hooks.setSetting('flashlight', el.checked)
+    })
+  }
+
+  private click(): void {
+    // 介面點擊音由遊戲層負責，此處留白避免重複播放。
+  }
+
+  setScreen(s: Screen): void {
+    this.screen = s
+    this.root.dataset.screen = s
+    if (s !== 'title') this.settingsOpen = false
+    this.root.querySelectorAll('.settings-panel').forEach(p => p.classList.toggle('open', this.settingsOpen))
+  }
+
+  setTitleStats(stats: TitleStats): void {
+    const cont = this.q<HTMLButtonElement>('[data-act="continue"]')
+    cont.disabled = !stats.hasSave
+    cont.classList.toggle('dim', !stats.hasSave)
+    const info = this.q('.title-save')
+    if (stats.hasSave) {
+      const d = new Date(stats.savedAt)
+      info.innerHTML = `上次的夜晚：金錢 <b>$${fmt(stats.money)}</b> · 擊殺 <b>${fmt(stats.kills)}</b> · 探索 <b>${Math.round(stats.explored * 100)}%</b><br><span class="muted">${d.toLocaleString('zh-TW')}</span>`
+    } else {
+      info.innerHTML = '還沒有存檔。踏進荒原，讓雨聲蓋過你的腳步。'
     }
-
-    const compassEl = this.q<HTMLElement>('.hud-compass')
-    compassEl.classList.toggle('is-hidden', !compass)
-    if (compass) {
-      this.q<HTMLElement>('.hud-compass-arrow').style.transform = `rotate(${-compass.angle}rad)`
-      this.set('distance', this.i18n.t('hud.nearest', { m: Math.round(compass.distance) }))
-      compassEl.dataset.rise = compass.rise > 2 ? 'up' : compass.rise < -2 ? 'down' : ''
-    }
   }
 
-  popup(text: string, at: { x: number; y: number }, kind: 'score' | 'hurt'): void {
-    const el = document.createElement('div')
-    el.className = `popup popup-${kind}`
-    el.textContent = text
-    el.style.left = `${at.x}px`
-    el.style.top = `${at.y}px`
-    this.q('.popups').append(el)
-    el.addEventListener('animationend', () => el.remove())
+  /** 每幀更新 HUD；僅在內容變動時寫入 DOM，避免版面重排。 */
+  hud(d: HudState): void {
+    const hpPct = Math.max(0, Math.min(100, (d.hp / d.maxHp) * 100))
+    const stPct = Math.max(0, Math.min(100, (d.stamina / d.maxStamina) * 100))
+    const key = `${Math.round(hpPct)}|${Math.round(stPct)}|${d.money}|${d.weapon}|${d.ammo}|${d.slots.map(s => (s.owned ? 1 : 0) + (s.active ? 'a' : '')).join('')}|${d.region}|${d.clock}|${d.boss?.ratio ?? -1}|${Math.round(d.reload * 20)}|${d.exhausted}|${d.progress}`
+    if (key === this.lastHud) return
+    this.lastHud = key
+    const hp = this.q('.bar.hp i')
+    hp.style.width = `${hpPct}%`
+    hp.parentElement!.classList.toggle('low', hpPct < 30)
+    this.q('.bar.st i').style.width = `${stPct}%`
+    this.q('.bar.st').classList.toggle('tired', d.exhausted)
+    this.q('.hp-text').textContent = `${Math.ceil(d.hp)}`
+    this.q('.st-text').textContent = `${Math.ceil(d.stamina)}`
+    this.q('.money-val').textContent = fmt(d.money)
+    this.q('.w-name').textContent = d.weapon
+    this.q('.w-ammo').textContent = d.ammo
+    this.q('.w-ammo-name').textContent = d.ammoName
+    this.q('.region-name').textContent = d.region
+    this.q('.clock').textContent = d.clock
+    this.q('.weather').textContent = d.weather
+    this.q('.slots').innerHTML = d.slots.map(s => `<span class="slot${s.owned ? ' owned' : ''}${s.active ? ' active' : ''}">${s.slot === 0 ? '0' : s.slot}<em>${esc(s.name.slice(0, 2))}</em></span>`).join('')
+    const reload = this.q('.reload-bar')
+    reload.style.opacity = d.reload > 0 && d.reload < 1 ? '1' : '0'
+    reload.querySelector('i')!.style.width = `${Math.round(d.reload * 100)}%`
+    const boss = this.q('.bossbar')
+    if (d.boss) {
+      boss.classList.add('show')
+      boss.querySelector('.boss-name')!.textContent = d.boss.name
+      boss.querySelector('i')!.style.width = `${Math.max(0, d.boss.ratio * 100)}%`
+    } else boss.classList.remove('show')
+    this.q('.chip.sprint').classList.toggle('on', d.sprinting)
+    this.q('.chip.tired').classList.toggle('on', d.exhausted)
+    this.q('.chip.kills').textContent = `擊殺 ${fmt(d.kills)}`
+    this.q('.chip.explore').textContent = `探索 ${Math.round(d.progress * 100)}%`
   }
 
-  hurt(): void {
-    const v = this.q('.hurt-vignette')
-    v.classList.remove('flash')
-    void (v as HTMLElement).offsetWidth
-    v.classList.add('flash')
-  }
-
-  hint(hint: Hint | null): void {
-    this.hintKey = hint
-    this.renderHint()
-  }
-
-  private renderHint(): void {
-    const el = this.q('.hint')
-    const hint = this.hintKey
-    if (!hint) {
-      el.classList.remove('is-active')
+  prompt(text: string | null): void {
+    const el = this.q('.prompt')
+    if (!text) {
+      el.classList.remove('show')
       return
     }
-    const method = this.input.method
-    const glyph = method === 'gamepad' ? GLYPH.gamepad : GLYPH.keyboard
-    const key = hint === 'cores' ? 'hint.cores' : `hint.${hint}.${method}`
-    const vars = { keys: glyph.keys, stick: hint === 'look' ? GLYPH.gamepad.stickR : GLYPH.gamepad.keys, key: hint === 'dash' ? glyph.dash : glyph.jump }
-    el.querySelector('span')!.innerHTML = this.i18n.t(key, vars)
-    el.classList.add('is-active')
-  }
-
-  private banner(text: string): void {
-    const el = this.q('.banner')
     el.textContent = text
-    el.classList.remove('show')
-    void (el as HTMLElement).offsetWidth
     el.classList.add('show')
   }
 
-  // ─── results ────────────────────────────────────────────────────────────
-
-  showResults(run: RunState): void {
-    this.lastRun = run
-    this.savedRank = -1
-    const won = run.phase === 'won'
-    const el = this.q('[data-screen="results"]')
-    el.classList.toggle('is-won', won)
-    const titleKey = won ? 'results.won' : run.loseReason === 'time' ? 'results.lost.time' : 'results.lost.lives'
-    this.q('.results-title').setAttribute('data-i18n', titleKey)
-    const n = stars(run)
-    for (const [i, s] of this.qa('.results-stars .star').entries()) {
-      s.classList.toggle('is-on', i < n)
-      ;(s as HTMLElement).style.animationDelay = `${0.35 + i * 0.22}s`
-    }
-    const coreScore = run.score - run.timeBonus - run.lifeBonus
-    const fmt = (v: number) => v.toLocaleString(this.i18n.locale)
-    this.q('.r-cores').textContent = `${run.collected} / ${run.total}`
-    this.q('.r-core-score').textContent = fmt(coreScore)
-    this.q('.r-time').textContent = formatClock(run.elapsed)
-    this.q('.r-time-bonus').textContent = `+${fmt(run.timeBonus)}`
-    this.q('.r-life-bonus').textContent = `+${fmt(run.lifeBonus)}`
-    this.q('.r-total').textContent = fmt(run.score)
-    const best = this.save.data.leaderboard[0]?.score ?? 0
-    this.q('.results-best').classList.toggle('is-active', !run.unranked && run.score > best && run.score > 0)
-    const form = this.q('.results-save')
-    form.classList.toggle('is-hidden', run.unranked || run.score <= 0 || insertScore(this.save.data.leaderboard, this.entry(run)).rank < 0)
-    form.classList.remove('is-saved')
-    this.q<HTMLInputElement>('.results-name').value = this.save.data.playerName
-    this.q('.results-rank').textContent = ''
-    this.translate()
-    this.show('results')
+  hitmark(): void {
+    const el = this.q('.hitmarker')
+    el.classList.remove('pop')
+    void el.offsetWidth
+    el.classList.add('pop')
   }
 
-  private entry(run: RunState) {
-    return { name: this.q<HTMLInputElement>('.results-name')?.value.trim().slice(0, 16) || this.save.data.playerName, score: run.score, seconds: Math.round(run.elapsed), at: Date.now() }
+  setDamage(v: number): void {
+    this.damageT = Math.max(this.damageT, v)
+    this.q('.vignette').style.opacity = String(Math.min(1, this.damageT))
   }
 
-  private saveScore(): void {
-    if (!this.lastRun || this.lastRun.unranked || this.savedRank >= 0) return
-    const entry = this.entry(this.lastRun)
-    const { board, rank } = insertScore(this.save.data.leaderboard, entry)
-    this.save.update({ leaderboard: board, playerName: entry.name })
-    this.savedRank = rank
-    this.q('.results-save').classList.add('is-saved')
-    this.q('.results-rank').textContent = rank >= 0 ? this.i18n.t('results.rank', { rank: rank + 1 }) : ''
-    this.audio.play('ui')
+  setFlash(v: number): void {
+    this.q('.lightning').style.opacity = String(Math.min(0.85, v * 0.7))
   }
 
-  private renderLeaderboard(): void {
-    const list = this.q('.board')
-    const board = this.save.data.leaderboard
-    if (board.length === 0) {
-      list.innerHTML = `<li class="board-empty">${this.i18n.t('leaderboard.empty')}</li>`
-      return
-    }
-    list.innerHTML = board
-      .map((e, i) => `<li class="${i === this.savedRank ? 'is-me' : ''}"><b>${i + 1}</b><span class="board-name"></span><span>${formatClock(e.seconds)}</span><em>${e.score.toLocaleString(this.i18n.locale)}</em></li>`)
-      .join('')
-    // Names are player-entered text: assign via textContent, never innerHTML.
-    list.querySelectorAll('.board-name').forEach((el, i) => (el.textContent = board[i].name))
+  setSaveTag(text: string): void {
+    this.saveT = 2.6
+    const el = this.q('.savetag')
+    el.textContent = text
+    el.classList.add('show')
   }
 
-  private renderBest(): void {
-    const best = this.save.data.leaderboard[0]?.score ?? 0
-    const el = this.q('.title-best')
-    el.classList.toggle('is-hidden', best <= 0)
-    el.textContent = this.i18n.t('menu.best', { score: best.toLocaleString(this.i18n.locale) })
-  }
-
-  // ─── settings ───────────────────────────────────────────────────────────
-
-  /** Re-read the save into the Settings controls (call after changing settings outside the UI). */
-  refreshSettings(): void {
-    const d = this.save.data
-    this.q<HTMLInputElement>('[name="musicVolume"]').value = String(d.musicVolume)
-    this.q<HTMLInputElement>('[name="sfxVolume"]').value = String(d.sfxVolume)
-    this.q<HTMLInputElement>('[name="sensitivity"]').value = String(d.sensitivity)
-    for (const t of this.qa<HTMLButtonElement>('.toggle')) {
-      const on = d[t.dataset.setting as 'muted' | 'invertY' | 'reducedMotion'] === true
-      t.setAttribute('aria-pressed', String(on))
-      t.querySelector('span')!.setAttribute('data-i18n', on ? 'settings.on' : 'settings.off')
-    }
-    for (const b of this.qa<HTMLButtonElement>('.seg button')) {
-      const key = b.parentElement!.dataset.setting as 'quality' | 'locale'
-      const current = key === 'locale' ? this.i18n.locale : d.quality
-      b.setAttribute('aria-pressed', String(b.dataset.value === current))
-    }
-    for (const r of this.qa<HTMLInputElement>('input[type="range"]')) r.style.setProperty('--fill', `${((Number(r.value) - Number(r.min)) / (Number(r.max) - Number(r.min))) * 100}%`)
-    this.translate()
-  }
-
-  // ─── events ─────────────────────────────────────────────────────────────
-
-  private onClick(e: MouseEvent): void {
-    const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action], .toggle, .seg button')
-    if (!target) return
-    this.audio.unlock()
-    if (target.matches('.toggle')) {
-      const key = target.dataset.setting as 'muted' | 'invertY' | 'reducedMotion'
-      this.actions.settings({ [key]: !this.save.data[key] })
-      this.refreshSettings()
-      this.audio.play('ui')
-      return
-    }
-    if (target.matches('.seg button')) {
-      const key = target.parentElement!.dataset.setting
-      if (key === 'quality') this.actions.settings({ quality: target.dataset.value as Quality })
-      if (key === 'locale') this.actions.settings({ locale: target.dataset.value as Locale })
-      this.refreshSettings()
-      this.audio.play('ui')
-      return
-    }
-    const action = target.dataset.action
-    switch (action) {
-      case 'play': this.actions.play(); break
-      case 'resume': this.actions.resume(); break
-      case 'restart': this.actions.restart(); break
-      case 'quit': this.actions.quit(); break
-      case 'settings': this.push('settings'); break
-      case 'leaderboard': this.push('leaderboard'); break
-      case 'back': this.back(); break
-      case 'save-score': this.saveScore(); break
-      case 'pause': window.dispatchEvent(new CustomEvent('game:pause')); break
+  toast(msg: string, kind: 'info' | 'good' | 'bad' = 'info'): void {
+    const list = this.q('.toasts')
+    const el = document.createElement('div')
+    el.className = `toast ${kind}`
+    el.textContent = msg
+    list.appendChild(el)
+    this.toastList.push({ el, t: 3.4 })
+    while (this.toastList.length > 5) {
+      const old = this.toastList.shift()
+      old?.el.remove()
     }
   }
 
-  private onInput(e: Event): void {
-    const el = e.target as HTMLInputElement
-    if (el.type !== 'range') return
-    el.style.setProperty('--fill', `${((Number(el.value) - Number(el.min)) / (Number(el.max) - Number(el.min))) * 100}%`)
-    this.actions.settings({ [el.name]: Number(el.value) } as Partial<SaveData>)
-  }
-
-  private onKey(e: KeyboardEvent): void {
-    if (this.screen === 'hud' || this.screen === 'boot') return
-    const typing = (e.target as HTMLElement).matches?.('input[type="text"]')
-    if ((e.code === 'Escape' || (e.code === 'Backspace' && !typing)) && this.screen !== 'title') {
-      // The pause toggle in main.ts owns Escape on the pause screen itself.
-      if (this.screen !== 'pause' && this.screen !== 'results') {
-        e.preventDefault()
-        // Escape is also the pause toggle; consume it so leaving Settings doesn't resume the run.
-        this.input.consume('pause')
-        this.back()
+  frame(dt: number): void {
+    if (this.damageT > 0) {
+      this.damageT = Math.max(0, this.damageT - dt * 1.6)
+      this.q('.vignette').style.opacity = String(Math.min(1, this.damageT))
+    }
+    if (this.saveT > 0) {
+      this.saveT -= dt
+      if (this.saveT <= 0) this.q('.savetag').classList.remove('show')
+    }
+    for (let i = this.toastList.length - 1; i >= 0; i -= 1) {
+      const t = this.toastList[i]
+      t.t -= dt
+      t.el.style.opacity = String(Math.min(1, t.t))
+      if (t.t <= 0) {
+        t.el.remove()
+        this.toastList.splice(i, 1)
       }
-      return
-    }
-    if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
-      e.preventDefault()
-      this.moveFocus(e.code === 'ArrowDown' ? 1 : -1)
     }
   }
 
-  /** Per-frame gamepad menu navigation (keyboard uses native focus + onKey). */
-  frame(frameSeconds: number): void {
-    if (this.input.method !== this.lastMethod) {
-      this.lastMethod = this.input.method
-      this.renderPrompts()
-      this.renderHint()
+  // ─── 標題與設定 ────────────────────────────────────────────────────────────
+  private toggleSettings(): void {
+    this.settingsOpen = !this.settingsOpen
+    this.root.querySelectorAll('.settings-panel').forEach(p => p.classList.toggle('open', this.settingsOpen))
+  }
+
+  syncSettings(s: SaveData): void {
+    const set = (sel: string, v: string) => {
+      const el = this.q<HTMLInputElement>(sel)
+      if (el) el.value = v
     }
-    if (this.screen === 'hud' || this.screen === 'boot') return
-    if (this.input.method !== 'gamepad') {
-      this.input.consume('confirm')
-      this.input.consume('back')
-      return
+    set('[data-set="musicVolume"]', String(s.musicVolume))
+    set('[data-set="sfxVolume"]', String(s.sfxVolume))
+    set('[data-set="sensitivity"]', String(s.sensitivity))
+    this.root.querySelectorAll<HTMLElement>('[data-act="quality"]').forEach(el => el.classList.toggle('on', el.dataset.id === s.quality))
+    const inv = this.q<HTMLInputElement>('[data-check="invertY"]')
+    if (inv) inv.checked = s.invertY
+    const rm = this.q<HTMLInputElement>('[data-check="reducedMotion"]')
+    if (rm) rm.checked = s.reducedMotion
+    const fl = this.q<HTMLInputElement>('[data-check="flashlight"]')
+    if (fl) fl.checked = s.flashlight
+    const mute = this.q<HTMLElement>('[data-act="mute"]')
+    if (mute) {
+      mute.dataset.muted = s.muted ? '1' : '0'
+      mute.textContent = s.muted ? '音效：關' : '音效：開'
     }
-    const y = this.input.move.y
-    const x = this.input.move.x
-    this.navRepeat = Math.max(0, this.navRepeat - frameSeconds)
-    const active = document.activeElement as HTMLElement | null
-    if (Math.abs(y) > 0.6 && this.navRepeat <= 0) {
-      this.moveFocus(y < 0 ? 1 : -1)
-      this.navRepeat = 0.22
-    } else if (Math.abs(x) > 0.6 && this.navRepeat <= 0 && active?.matches('input[type="range"]')) {
-      const r = active as HTMLInputElement
-      r.value = String(Number(r.value) + Math.sign(x) * Number(r.step || 0.1))
-      r.dispatchEvent(new Event('input', { bubbles: true }))
-      this.navRepeat = 0.12
-    } else if (Math.abs(x) > 0.6 && this.navRepeat <= 0 && active?.parentElement?.matches('.seg')) {
-      const sib = (Math.sign(x) > 0 ? active.nextElementSibling : active.previousElementSibling) as HTMLElement | null
-      sib?.focus()
-      this.navRepeat = 0.22
-    } else if (Math.abs(y) < 0.3 && Math.abs(x) < 0.3) {
-      this.navRepeat = 0
-    }
-    // Navigation and confirm may arrive together; activate the newly focused control.
-    if (this.input.consume('confirm')) (document.activeElement as HTMLElement | null)?.click()
-    if (this.input.consume('back') && this.screen !== 'title') this.back()
+    this.root.querySelectorAll('output[data-out]').forEach(o => {
+      const k = o.getAttribute('data-out')!
+      if (k === 'musicVolume') o.textContent = `${Math.round(s.musicVolume * 100)}%`
+      if (k === 'sfxVolume') o.textContent = `${Math.round(s.sfxVolume * 100)}%`
+      if (k === 'sensitivity') o.textContent = s.sensitivity.toFixed(2)
+    })
   }
 
-  private navItems(): HTMLElement[] {
-    const screen = this.q(`[data-screen="${this.screen}"]`)
-    return [...screen.querySelectorAll<HTMLElement>('[data-nav]')].filter(el => el.offsetParent !== null && !el.closest('.is-hidden'))
+  // ─── 背包 ──────────────────────────────────────────────────────────────────
+  openInventory(inv: Inv): void {
+    this.inv = inv
+    this.renderInventory()
+    this.setScreen('inventory')
   }
 
-  private moveFocus(dir: 1 | -1): void {
-    const items = this.navItems()
-    if (items.length === 0) return
-    // Buttons inside one segmented control count as a single row.
-    const rows: HTMLElement[][] = []
-    for (const el of items) {
-      const seg = el.parentElement?.matches('.seg') ? el.parentElement : null
-      const last = rows[rows.length - 1]
-      if (seg && last && last[0].parentElement === seg) last.push(el)
-      else rows.push([el])
-    }
-    const current = rows.findIndex(r => r.includes(document.activeElement as HTMLElement))
-    const next = rows[(current + dir + rows.length) % rows.length]
-    ;(next.find(el => el.getAttribute('aria-pressed') === 'true') ?? next[0]).focus()
+  refresh(): void {
+    if (this.screen === 'inventory') this.renderInventory()
+    else if (this.screen === 'shop') this.renderShop()
   }
 
-  // ─── helpers ────────────────────────────────────────────────────────────
-
-  private translate(): void {
-    for (const el of this.root.querySelectorAll<HTMLElement>('[data-i18n]')) el.textContent = this.i18n.t(el.dataset.i18n!)
-    for (const el of this.root.querySelectorAll<HTMLElement>('[data-i18n-label]')) el.setAttribute('aria-label', this.i18n.t(el.dataset.i18nLabel!))
-    for (const el of this.root.querySelectorAll<HTMLInputElement>('[data-i18n-placeholder]')) el.placeholder = this.i18n.t(el.dataset.i18nPlaceholder!)
-    this.renderPrompts()
-    this.renderHint()
-    if (this.screen === 'title') this.renderBest()
-    if (this.screen === 'leaderboard') this.renderLeaderboard()
-    this.hudCache.clear()
-    document.title = this.i18n.t('game.title')
+  private renderInventory(): void {
+    const inv = this.inv
+    if (!inv) return
+    const weapons = ownedWeapons(inv).map(id => {
+      const w = WEAPONS[id]
+      const active = inv.equipped === id
+      return `<div class="row${active ? ' active' : ''}">
+        <div class="row-main"><b>${w.name}</b><span>${w.desc}</span></div>
+        <div class="row-side"><em>${w.kind === 'melee' ? '近戰' : w.kind === 'throw' ? '投擲' : `${inv.mag[id] ?? 0} / ${w.mag}`}</em>
+        <button class="btn small" data-act="equip" data-id="${id}" ${active ? 'disabled' : ''}>${active ? '使用中' : '裝備'}</button></div>
+      </div>`
+    }).join('')
+    const items = (Object.keys(inv.items) as ItemId[]).filter(id => itemCount(inv, id) > 0 && !ITEMS[id].throwable).map(id => {
+      const it = ITEMS[id]
+      return `<div class="card"><b>${it.name}</b><span>${it.desc}</span><em>×${itemCount(inv, id)}</em>
+        <div class="card-actions">${it.use ? `<button class="btn small" data-act="use" data-id="${id}">使用</button>` : ''}
+        <button class="btn small ghost" data-act="drop" data-id="${id}">丟棄</button></div></div>`
+    }).join('')
+    const throwables = (['grenade', 'molotov', 'nuke'] as ItemId[]).filter(id => itemCount(inv, id) > 0).map(id =>
+      `<div class="card"><b>${ITEMS[id].name}</b><span>${ITEMS[id].desc}</span><em>×${itemCount(inv, id)}</em>
+        <div class="card-actions"><button class="btn small" data-act="equip" data-id="${id}">裝備</button>
+        <button class="btn small ghost" data-act="drop" data-id="${id}">丟棄</button></div></div>`).join('')
+    const ammo = (Object.keys(inv.ammo) as AmmoId[]).filter(a => (inv.ammo[a] ?? 0) > 0).map(a => `<div class="ammo-row"><span>${AMMO_NAMES[a]}</span><b>${fmt(inv.ammo[a] ?? 0)}</b></div>`).join('')
+    const resources = (['scrap', 'cloth', 'chem', 'electronics', 'fuel'] as ItemId[]).filter(id => itemCount(inv, id) > 0).map(id => `<span class="pill">${ITEMS[id].name} ×${itemCount(inv, id)}</span>`).join('')
+    this.q('.inv-weapons').innerHTML = weapons || '<p class="muted">沒有武器。去商店買一把。</p>'
+    this.q('.inv-items').innerHTML = items || '<p class="muted">沒有可用的補給品。</p>'
+    this.q('.inv-throw').innerHTML = throwables
+    this.q('.inv-ammo').innerHTML = ammo || '<p class="muted">沒有彈藥。</p>'
+    this.q('.inv-res').innerHTML = resources || '<p class="muted">沒有材料。</p>'
+    this.q('.inv-money').textContent = fmt(inv.money)
   }
 
-  /** Bottom-bar button prompts follow the active input method. */
-  renderPrompts(): void {
-    const g = this.input.method === 'gamepad' ? GLYPH.gamepad : GLYPH.keyboard
-    const html = this.input.method === 'touch' ? '' : `<span>${g.select} ${this.i18n.t('prompt.select')}</span><span>${g.back} ${this.i18n.t('prompt.back')}</span>`
-    for (const el of this.qa('.prompts')) el.innerHTML = html
+  // ─── 商店 ──────────────────────────────────────────────────────────────────
+  openShop(view: ShopView): void {
+    this.shop = view
+    this.renderShop()
+    this.setScreen('shop')
   }
 
-  /** Update a HUD text slot only when it changed; returns true if it did. */
-  private set(slot: string, html: string): boolean {
-    if (this.hudCache.get(slot) === html) return false
-    this.hudCache.set(slot, html)
-    this.q(`[data-slot="${slot}"]`).innerHTML = html
-    return true
+  updateShop(view: ShopView): void {
+    this.shop = view
+    if (this.screen === 'shop') this.renderShop()
   }
 
-  private q<T extends HTMLElement = HTMLElement>(sel: string): T {
-    return this.root.querySelector<T>(sel)!
+  private renderShop(): void {
+    const v = this.shop
+    if (!v) return
+    this.q('.shop-name').textContent = v.name
+    this.q('.shop-sub').textContent = v.sub
+    this.q('.shop-money').textContent = fmt(v.inv.money)
+    this.q('.shop-restock').textContent = `補貨 ${Math.ceil(v.restock)} 秒`
+    this.root.querySelectorAll<HTMLElement>('[data-act="shopTab"]').forEach(el => el.classList.toggle('on', el.dataset.id === this.shopTab))
+    const items = v.stock.filter(s => s.kind === this.shopTab)
+    const rows = items.map(s => {
+      const owned = s.kind === 'weapon' && v.inv.weapons.includes(s.id as WeaponId)
+      const name = s.kind === 'weapon' ? WEAPONS[s.id as WeaponId].name : s.kind === 'ammo' ? AMMO_NAMES[s.id as AmmoId] : ITEMS[s.id as ItemId].name
+      const desc = s.kind === 'weapon' ? WEAPONS[s.id as WeaponId].desc : s.kind === 'ammo' ? `一包 ${AMMO_PACK[s.id as AmmoId]} 發` : ITEMS[s.id as ItemId].desc
+      const stock = s.kind === 'weapon' ? (s.qty > 0 ? '有貨' : '售完') : s.kind === 'item' ? `庫存 ${s.qty}` : '充足'
+      const act = s.kind === 'weapon' ? 'buyw' : s.kind === 'ammo' ? 'buya' : 'buyi'
+      const price = s.price
+      return `<div class="row">
+        <div class="row-main"><b>${name}${s.discount > 0 ? '<span class="tag">特價</span>' : ''}</b><span>${desc}</span></div>
+        <div class="row-side"><em>$${fmt(price)}</em><small>${stock}</small>
+        <button class="btn small" data-act="${act}" data-id="${s.id}" ${owned || s.qty <= 0 ? 'disabled' : ''}>${owned ? '已擁有' : '購買'}</button></div>
+      </div>`
+    }).join('')
+    this.q('.shop-list').innerHTML = rows || '<p class="muted">這批貨賣完了，等下一批。</p>'
+    const sellW = v.inv.weapons.map(id => `<div class="row"><div class="row-main"><b>${WEAPONS[id].name}</b><span>${WEAPONS[id].desc}</span></div>
+      <div class="row-side"><em>+$${fmt(WEAPONS[id].sell)}</em><button class="btn small ghost" data-act="sellw" data-id="${id}">賣出</button></div></div>`).join('')
+    const sellI = (Object.keys(v.inv.items) as ItemId[]).filter(id => itemCount(v.inv, id) > 0 && ITEMS[id].sell > 0 && !ITEMS[id].throwable && !ITEMS[id].use).map(id =>
+      `<div class="row"><div class="row-main"><b>${ITEMS[id].name}</b><span>${ITEMS[id].desc}</span></div>
+      <div class="row-side"><em>+$${fmt(ITEMS[id].sell)}</em><small>×${itemCount(v.inv, id)}</small><button class="btn small ghost" data-act="selli" data-id="${id}">賣出</button></div></div>`).join('')
+    this.q('.shop-sell').innerHTML = sellW + sellI || '<p class="muted">沒有可賣的東西。</p>'
   }
 
-  private qa<T extends HTMLElement = HTMLElement>(sel: string): T[] {
-    return [...this.root.querySelectorAll<T>(sel)]
+  // ─── 地圖與死亡 ────────────────────────────────────────────────────────────
+  openMap(): void {
+    this.setScreen('map')
+    this.resizeMap()
   }
 
-  private template(): string {
-    const range = (name: string, label: string, min: number, max: number, step: number) =>
-      `<label class="row"><span data-i18n="${label}"></span><input data-nav type="range" name="${name}" min="${min}" max="${max}" step="${step}"></label>`
-    const toggle = (setting: string, label: string) =>
-      `<div class="row"><span data-i18n="${label}"></span><button data-nav class="toggle" data-setting="${setting}" aria-pressed="false"><i></i><span></span></button></div>`
-    return /* html */ `
-<section class="screen screen-boot is-active" data-screen="boot">
-  <div class="boot-logo" data-i18n="game.title"></div>
-  <div class="boot-bar"><i></i></div>
-  <div class="boot-label" data-i18n="boot.loading"></div>
-</section>
+  resizeMap(): void {
+    const c = this.mapCanvas
+    const r = Math.min(window.innerWidth * 0.78, window.innerHeight * 0.76)
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    c.style.width = `${r}px`
+    c.style.height = `${r}px`
+    c.width = Math.round(r * dpr)
+    c.height = Math.round(r * dpr)
+    const ctx = c.getContext('2d')
+    ctx?.setTransform(dpr, 0, 0, dpr, 0, 0)
+  }
 
-<section class="screen screen-title" data-screen="title">
-  <div class="title-vignette"></div>
-  <div class="title-best is-hidden"></div>
-  <div class="title-block">
-    <div class="logo">
-      <span class="logo-gem">${ICON.core}</span>
-      <h1 class="logo-text" data-i18n="game.title"></h1>
-    </div>
-    <p class="tagline" data-i18n="game.tagline"></p>
-    <nav class="menu">
-      <button data-nav class="btn btn-primary" data-action="play"><span data-i18n="menu.play"></span></button>
-      <button data-nav class="btn" data-action="leaderboard"><span data-i18n="menu.leaderboard"></span></button>
-      <button data-nav class="btn" data-action="settings"><span data-i18n="menu.settings"></span></button>
-    </nav>
-  </div>
-  <footer class="bottom-bar"><div class="prompts"></div><small data-i18n="credits.fonts"></small></footer>
-</section>
+  showDeath(s: DeathStats): void {
+    const mins = Math.floor(s.seconds / 60)
+    const secs = Math.floor(s.seconds % 60)
+    this.q('.death-stats').innerHTML = `
+      <div><span>存活時間</span><b>${mins} 分 ${secs} 秒</b></div>
+      <div><span>擊殺</span><b>${fmt(s.kills)}</b></div>
+      <div><span>爆頭</span><b>${fmt(s.headshots)}</b></div>
+      <div><span>金錢</span><b>$${fmt(s.money)}</b></div>
+      <div><span>探索</span><b>${Math.round(s.explored * 100)}%</b></div>
+      <div><span>守夜者</span><b>${s.boss ? '已擊敗' : '仍在競技場'}</b></div>`
+    this.setScreen('death')
+  }
 
-<section class="screen screen-hud" data-screen="hud">
-  <div class="hurt-vignette"></div>
-  <div class="popups"></div>
-  <div class="hud-top-left">
-    <div class="hud-panel hud-cores"><span class="hud-core-icon">${ICON.core}</span><b data-slot="cores"></b></div>
-    <div class="hud-score"><span data-i18n="hud.score"></span><b data-slot="score"></b></div>
-  </div>
-  <div class="hud-top-center">
-    <div class="hud-clock"><b data-slot="clock"></b></div>
-    <div class="hud-compass"><span class="hud-compass-arrow">${ICON.arrow}</span><b data-slot="distance"></b></div>
-  </div>
-  <div class="hud-top-right">
-    <div class="hud-cells">${`<span class="hud-cell">${ICON.cell}</span>`.repeat(CONFIG.run.lives)}</div>
-    <button class="hud-pause" data-action="pause" data-i18n-label="touch.pause">${ICON.pause}</button>
-  </div>
-  <div class="hud-combo"><b data-slot="combo"></b><span data-i18n="hud.combo"></span><div class="hud-combo-bar"><i></i></div></div>
-  <div class="banner"></div>
-  <div class="hint"><span></span></div>
-  <div class="touch">
-    <div class="touch-stick"><i></i></div>
-    <button class="touch-btn touch-dash" data-touch="dash"><span data-i18n="touch.dash"></span></button>
-    <button class="touch-btn touch-jump" data-touch="jump"><span data-i18n="touch.jump"></span></button>
-  </div>
-</section>
+  setBootProgress(p: number, text: string): void {
+    this.q('.boot-bar i').style.width = `${Math.round(p * 100)}%`
+    this.q('.boot-text').textContent = text
+  }
 
-<section class="screen screen-pause screen-modal" data-screen="pause">
-  <div class="modal">
-    <h2 class="modal-title" data-i18n="pause.title"></h2>
-    <nav class="menu">
-      <button data-nav class="btn btn-primary" data-action="resume"><span data-i18n="menu.continue"></span></button>
-      <button data-nav class="btn" data-action="restart"><span data-i18n="menu.restart"></span></button>
-      <button data-nav class="btn" data-action="settings"><span data-i18n="menu.settings"></span></button>
-      <button data-nav class="btn" data-action="quit"><span data-i18n="menu.quit"></span></button>
-    </nav>
-  </div>
-  <footer class="bottom-bar"><div class="prompts"></div></footer>
-</section>
-
-<section class="screen screen-settings screen-modal" data-screen="settings">
-  <div class="modal modal-wide">
-    <h2 class="modal-title" data-i18n="settings.title"></h2>
-    <div class="settings-grid">
-      <fieldset><legend data-i18n="settings.audio"></legend>
-        ${range('musicVolume', 'settings.music', 0, 1, 0.05)}
-        ${range('sfxVolume', 'settings.sfx', 0, 1, 0.05)}
-        ${toggle('muted', 'settings.mute')}
-      </fieldset>
-      <fieldset><legend data-i18n="settings.controls"></legend>
-        ${range('sensitivity', 'settings.sensitivity', 0.2, 3, 0.1)}
-        ${toggle('invertY', 'settings.invertY')}
-      </fieldset>
-      <fieldset><legend data-i18n="settings.display"></legend>
-        <div class="row"><span data-i18n="settings.quality"></span><div class="seg" data-setting="quality">
-          <button data-nav data-value="low" data-i18n="settings.quality.low"></button><button data-nav data-value="medium" data-i18n="settings.quality.medium"></button><button data-nav data-value="high" data-i18n="settings.quality.high"></button>
-        </div></div>
-        ${toggle('reducedMotion', 'settings.reducedMotion')}
-        <div class="row"><span data-i18n="settings.language"></span><div class="seg" data-setting="locale">
-          <button data-nav data-value="en" lang="en">English</button><button data-nav data-value="zh-CN" lang="zh-CN">简体中文</button>
-        </div></div>
-      </fieldset>
-    </div>
-    <nav class="menu menu-row"><button data-nav class="btn" data-action="back"><span data-i18n="menu.back"></span></button></nav>
-  </div>
-  <footer class="bottom-bar"><div class="prompts"></div></footer>
-</section>
-
-<section class="screen screen-leaderboard screen-modal" data-screen="leaderboard">
-  <div class="modal">
-    <h2 class="modal-title" data-i18n="leaderboard.title"></h2>
-    <div class="board-head"><b>#</b><span></span><span data-i18n="leaderboard.time"></span><em data-i18n="leaderboard.score"></em></div>
-    <ol class="board"></ol>
-    <nav class="menu menu-row"><button data-nav class="btn" data-action="back"><span data-i18n="menu.back"></span></button></nav>
-  </div>
-  <footer class="bottom-bar"><div class="prompts"></div></footer>
-</section>
-
-<section class="screen screen-results screen-modal" data-screen="results">
-  <div class="modal modal-results">
-    <div class="results-stars">${`<span class="star">${ICON.star}</span>`.repeat(3)}</div>
-    <h2 class="results-title modal-title"></h2>
-    <div class="results-best" data-i18n="results.newBest"></div>
-    <dl class="results-table">
-      <div><dt data-i18n="results.cores"></dt><dd class="r-cores"></dd><dd class="r-core-score"></dd></div>
-      <div><dt data-i18n="results.time"></dt><dd class="r-time"></dd><dd></dd></div>
-      <div class="r-bonus"><dt data-i18n="results.timeBonus"></dt><dd></dd><dd class="r-time-bonus"></dd></div>
-      <div class="r-bonus"><dt data-i18n="results.lifeBonus"></dt><dd></dd><dd class="r-life-bonus"></dd></div>
-      <div class="r-total-row"><dt data-i18n="results.total"></dt><dd></dd><dd class="r-total"></dd></div>
-    </dl>
-    <div class="results-save">
-      <input data-nav class="results-name" type="text" maxlength="16" autocomplete="off" spellcheck="false" data-i18n-placeholder="results.name">
-      <button data-nav class="btn btn-small" data-action="save-score"><span data-i18n="results.save"></span></button>
-      <span class="results-saved" data-i18n="results.saved"></span>
-      <span class="results-rank"></span>
-    </div>
-    <nav class="menu menu-row">
-      <button data-nav class="btn btn-primary" data-action="restart"><span data-i18n="results.retry"></span></button>
-      <button data-nav class="btn" data-action="quit"><span data-i18n="results.title"></span></button>
-    </nav>
-  </div>
-</section>`
+  setPromptVisible(v: boolean): void {
+    this.root.classList.toggle('hide-hud', !v)
   }
 }
+
+const TEMPLATE = `
+<div class="hud">
+  <div class="hud-top">
+    <div class="loc">
+      <div class="region-name">灰燼城</div>
+      <div class="clock">深夜 01:30</div>
+      <div class="weather">暴雨</div>
+    </div>
+    <div class="mini-wrap">
+      <canvas class="minimap"></canvas>
+      <div class="compass">北</div>
+    </div>
+  </div>
+  <div class="hud-left">
+    <div class="money">$ <span class="money-val">900</span></div>
+    <div class="savetag">已自動存檔</div>
+    <div class="chips">
+      <span class="chip sprint">奔跑</span>
+      <span class="chip tired">疲勞</span>
+      <span class="chip kills">擊殺 0</span>
+      <span class="chip explore">探索 0%</span>
+    </div>
+  </div>
+  <div class="vitals">
+    <div class="bar hp"><i></i><span class="hp-text">100</span></div>
+    <div class="bar st"><i></i><span class="st-text">100</span></div>
+  </div>
+  <div class="weapon">
+    <div class="w-name">灰鴉手槍</div>
+    <div class="w-ammo-row"><span class="w-ammo">15 / 72</span><small class="w-ammo-name">手槍彈</small></div>
+    <div class="slots"></div>
+    <div class="reload-bar"><i></i></div>
+  </div>
+  <div class="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+  <div class="hitmarker">✕</div>
+  <div class="bossbar"><div class="boss-name">守夜者</div><div class="boss-track"><i></i></div></div>
+  <div class="prompt">按 E 互動</div>
+  <div class="toasts"></div>
+  <div class="vignette"></div>
+  <div class="lightning"></div>
+  <div class="touch">
+    <div class="touch-stick"><i></i></div>
+    <div class="touch-look"></div>
+    <button class="tbtn fire" data-touch="fire">射擊</button>
+    <button class="tbtn ads" data-touch="ads">瞄準</button>
+    <button class="tbtn jump" data-touch="jump">跳</button>
+    <button class="tbtn reload" data-touch="reload">換彈</button>
+    <button class="tbtn interact" data-touch="interact">互動</button>
+    <button class="tbtn bag" data-touch="satchel">背包</button>
+  </div>
+</div>
+
+<div class="screen boot">
+  <img class="boot-icon" src="./favicon.png" alt="夜嚎荒原" />
+  <div class="boot-title">夜嚎荒原</div>
+  <div class="boot-bar"><i></i></div>
+  <div class="boot-text">正在點亮夜色…</div>
+</div>
+
+<div class="screen title">
+  <div class="title-fog"></div>
+  <div class="title-panel">
+    <div class="eyebrow">NIGHTWAIL WASTES</div>
+    <h1>夜嚎荒原</h1>
+    <p class="tagline">太陽再也沒有升起。暴雨、灰燼與嚎叫填滿整座荒原。<br>沒有任務，沒有結局——只有你願意走多遠。</p>
+    <div class="title-actions">
+      <button class="btn big" data-act="continue">繼續遊戲</button>
+      <button class="btn big ghost" data-act="new">新的夜晚</button>
+      <button class="btn big ghost" data-act="settings">設定</button>
+    </div>
+    <div class="title-save"></div>
+    <div class="hint">WASD 移動 · 滑鼠瞄準 · 左鍵射擊 · 右鍵開鏡 · R 換彈 · Shift 奔跑 · 空白跳躍<br>E 互動 · Tab 背包 · M 地圖 · G 手榴彈 · Q 快速治療 · L 手電筒 · Esc 暫停</div>
+    <div class="settings-panel">
+      <div class="set-row"><label>音樂</label><input type="range" min="0" max="1" step="0.01" data-set="musicVolume" /><output data-out="musicVolume">60%</output></div>
+      <div class="set-row"><label>音效</label><input type="range" min="0" max="1" step="0.01" data-set="sfxVolume" /><output data-out="sfxVolume">85%</output></div>
+      <div class="set-row"><label>靈敏度</label><input type="range" min="0.3" max="2.5" step="0.05" data-set="sensitivity" /><output data-out="sensitivity">1.00</output></div>
+      <div class="set-row"><label>畫質</label><div class="seg">
+        <button class="btn small" data-act="quality" data-id="low">低</button>
+        <button class="btn small" data-act="quality" data-id="medium">中</button>
+        <button class="btn small" data-act="quality" data-id="high">高</button>
+      </div></div>
+      <div class="set-row"><label>反向 Y 軸</label><input type="checkbox" data-check="invertY" /></div>
+      <div class="set-row"><label>降低震動</label><input type="checkbox" data-check="reducedMotion" /></div>
+      <div class="set-row"><label>預設開手電筒</label><input type="checkbox" data-check="flashlight" /></div>
+      <div class="set-row"><label>音效開關</label><button class="btn small" data-act="mute" data-muted="0">音效：開</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="screen pause">
+  <div class="panel">
+    <h2>暫停</h2>
+    <p class="muted">雨還在下。殭屍不會等你。</p>
+    <div class="panel-actions">
+      <button class="btn big" data-act="resume">繼續</button>
+      <button class="btn big ghost" data-act="close">背包</button>
+      <button class="btn big ghost" data-act="settings">設定</button>
+      <button class="btn big ghost" data-act="title">儲存並回標題</button>
+    </div>
+    <div class="settings-panel"></div>
+  </div>
+</div>
+
+<div class="screen inventory">
+  <div class="panel wide">
+    <div class="panel-head"><h2>背包</h2><div class="money">$ <span class="inv-money">0</span></div><button class="btn small ghost" data-act="close">關閉 (Tab)</button></div>
+    <div class="inv-grid">
+      <section><h3>武器</h3><div class="inv-weapons"></div></section>
+      <section><h3>投擲物</h3><div class="inv-throw"></div><h3>彈藥</h3><div class="inv-ammo"></div></section>
+      <section><h3>補給品</h3><div class="inv-items"></div><h3>材料</h3><div class="inv-res"></div></section>
+    </div>
+  </div>
+</div>
+
+<div class="screen shop">
+  <div class="panel wide">
+    <div class="panel-head">
+      <div><h2 class="shop-name">軍需站</h2><p class="muted shop-sub"></p></div>
+      <div class="money">$ <span class="shop-money">0</span></div>
+      <div class="shop-meta"><span class="shop-restock"></span><button class="btn small ghost" data-act="close">離開 (E)</button></div>
+    </div>
+    <div class="shop-body">
+      <section class="shop-buy">
+        <div class="tabs">
+          <button class="btn small" data-act="shopTab" data-id="weapon">武器</button>
+          <button class="btn small" data-act="shopTab" data-id="ammo">彈藥</button>
+          <button class="btn small" data-act="shopTab" data-id="item">道具</button>
+        </div>
+        <div class="shop-list"></div>
+      </section>
+      <section class="shop-sell-wrap"><h3>賣出</h3><div class="shop-sell"></div></section>
+    </div>
+  </div>
+</div>
+
+<div class="screen map">
+  <div class="panel map-panel">
+    <div class="panel-head"><h2>荒原地圖</h2><button class="btn small ghost" data-act="close">關閉 (M)</button></div>
+    <canvas class="map-canvas"></canvas>
+    <p class="muted">探索過的區域會亮起。紅色圓圈是沉沒競技場——守夜者的地盤。</p>
+  </div>
+</div>
+
+<div class="screen death">
+  <div class="panel">
+    <div class="eyebrow">YOU DIED</div>
+    <h2>你倒下了</h2>
+    <p class="muted">雨水沖淡了血跡。荒原記得每一個聲音。</p>
+    <div class="death-stats"></div>
+    <div class="panel-actions">
+      <button class="btn big" data-act="restart">再來一夜</button>
+      <button class="btn big ghost" data-act="title">回到標題</button>
+    </div>
+  </div>
+</div>
+`

@@ -1,58 +1,54 @@
 /**
- * All gameplay tuning in one place. Change numbers here before touching game code; tests read
- * the same values so rule changes stay covered.
+ * All gameplay tuning in one place. Change numbers here before touching game code; Tweak reads
+ * and writes these same values in development previews.
  */
 export const DEFAULT_CONFIG = {
-  run: {
-    seconds: 150,
-    lives: 3,
-    /** Seconds of invulnerability after a hit. */
-    invulnerable: 1.6,
-    /** Falling below this height costs a life and respawns at the last checkpoint. */
-    killY: -18,
-  },
-  score: {
-    core: 100,
-    /** Consecutive pickups within `comboWindow` seconds raise the multiplier up to `comboMax`. */
-    comboWindow: 3.5,
-    comboMax: 5,
-    /** Bonus per second left on the clock when every core is collected. */
-    timeBonus: 25,
-    lifeBonus: 500,
-  },
   player: {
-    radius: 0.42,
-    halfHeight: 0.5,
-    walkSpeed: 7,
-    sprintSpeed: 11,
-    acceleration: 60,
-    airControl: 0.45,
-    jumpSpeed: 10.5,
-    gravity: -30,
-    /** Extra gravity when the jump button is released early, for variable jump height. */
-    lowJumpGravity: -58,
-    maxFall: -40,
-    coyoteTime: 0.12,
-    jumpBuffer: 0.14,
-    dashSpeed: 22,
-    dashTime: 0.16,
-    dashCooldown: 0.9,
-    turnSpeed: 14,
+    radius: 0.55,
+    walkSpeed: 5.2,
+    sprintSpeed: 8.6,
+    acceleration: 38,
+    turnSpeed: 12,
+    maxStamina: 100,
+    /** Stamina regained per second after `staminaDelay` seconds without spending. */
+    staminaRegen: 34,
+    staminaDelay: 0.55,
+    sprintCost: 14,
+    dodgeCost: 24,
+    dodgeSpeed: 13,
+    dodgeTime: 0.42,
+    /** Invulnerable window inside the roll, measured from its start. */
+    iframeStart: 0.03,
+    iframeEnd: 0.3,
+    heavyCost: 18,
+    healTime: 1.1,
+    healAmount: 45,
+    /** Health lost per second in the caldera heat zone without heat protection. */
+    heatDamage: 7,
+  },
+  combat: {
+    /** Global damage multiplier for the player's attacks. */
+    playerDamage: 1,
+    /** Global damage multiplier for monster attacks. */
+    monsterDamage: 1,
+    hitstop: 0.06,
+    /** Multiplier on monster windups: >1 makes telegraphs longer and easier to read. */
+    telegraphScale: 1,
+    lockRange: 34,
   },
   camera: {
-    distance: 6.4,
-    height: 2.4,
-    minPitch: -0.35,
-    maxPitch: 1.1,
-    follow: 10,
-    fov: 62,
+    distance: 6.8,
+    height: 2.1,
+    minPitch: -0.5,
+    maxPitch: 1.05,
+    follow: 12,
+    fov: 60,
   },
-  drones: {
-    speed: 3.2,
-    radius: 0.7,
-    /** Drones speed up as the clock runs down. */
-    rageSpeed: 5,
-    rageAt: 45,
+  expedition: {
+    /** Seconds a depleted gather node takes to regrow. */
+    nodeRespawn: 70,
+    /** Seconds before a hunted small creature returns. */
+    creatureRespawn: 95,
   },
 } as const
 
