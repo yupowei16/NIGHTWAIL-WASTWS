@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { BOSS_ARENA, CITY, POI, REGION_NAMES, Terrain, WORLD, type RegionId } from './terrain'
-import { WORLD_UNIFORMS, heightTexture, skyMaterial, terrainMaterial, waterMaterial, windify } from './materials'
+import { WORLD_UNIFORMS, asphaltMaterial, heightTexture, sidewalkMaterial, skyMaterial, terrainMaterial, waterMaterial, windify } from './materials'
 import { Colliders } from './colliders'
 import { rng, clamp, smoothstep } from './noise'
 import * as P from './props'
@@ -29,7 +29,7 @@ export const LANDMARKS: Landmark[] = [
 
 type PropKind =
   | 'pine' | 'stump' | 'jungle' | 'fern' | 'bush' | 'grass' | 'reed' | 'rock' | 'snowRock' | 'deadTree' | 'acacia'
-  | 'cactus' | 'ribcage' | 'barrel' | 'crate' | 'sandbags' | 'fence' | 'barrier' | 'car' | 'container' | 'ruinWall'
+  | 'cactus' | 'pebbles' | 'ribcage' | 'barrel' | 'crate' | 'sandbags' | 'fence' | 'barrier' | 'car' | 'container' | 'ruinWall'
   | 'ruinColumn' | 'tent' | 'sign' | 'lamp' | 'satellite' | 'bus' | 'watchtower' | 'gasCanopy'
 
 type Collider = { r: number } | { hx: number; hz: number }
@@ -90,6 +90,7 @@ function defs(): Record<PropKind, Def> {
     bush: { geo: [0, 1, 2].map(i => P.bush(131 + i * 5, grassCols)), mat: foliageLow(), loose: 2 },
     grass: { geo: [0, 1, 2, 3].map(i => P.grassTuft(151 + i * 3, 0.75, '#3a4a2a', '#66743e', 6)), mat: foliageLow() },
     reed: { geo: [0, 1].map(i => P.reeds(171 + i)), mat: foliageLow(), loose: 2 },
+    pebbles: { geo: [0, 1, 2].map(i => X.pebbleCluster(601 + i * 7)), mat: rock },
     rock: { geo: [0, 1, 2].map(i => P.boulder(191 + i * 9, '#5a5c5e', '#7a7c7e', '#33363a')), mat: rock, collider: s => ({ r: 1.0 * s }), loose: 2, shoot: true },
     snowRock: { geo: [0, 1].map(i => X.snowRock(211 + i * 5)), mat: rock, collider: s => ({ r: 1.2 * s }), shoot: true },
     deadTree: { geo: [0, 1].map(i => P.deadTree(231 + i)), mat: wood, collider: () => ({ r: 0.35 }), loose: 1, shoot: true },
@@ -142,10 +143,10 @@ export class World {
   onBarrelBlast: (p: THREE.Vector3, instance: Instance) => void = () => {}
 
   constructor() {
-    this.scene.fog = new THREE.FogExp2(0x0b141a, 0.0068)
+    this.scene.fog = new THREE.FogExp2(0x0c161d, 0.0056)
     this.scene.add(this.group, this.propsGroup, this.buildingsGroup)
-    this.hemi = new THREE.HemisphereLight(0x6a86a6, 0x14181c, 1.7)
-    this.moon = new THREE.DirectionalLight(0xb4cce8, 1.7)
+    this.hemi = new THREE.HemisphereLight(0x7d97b5, 0x161b20, 2.05)
+    this.moon = new THREE.DirectionalLight(0xbcd4ee, 2.1)
     this.moon.position.set(-120, 190, -150)
     this.moon.castShadow = true
     this.moon.shadow.mapSize.set(2048, 2048)
@@ -156,8 +157,8 @@ export class World {
     this.moon.shadow.camera.right = s
     this.moon.shadow.camera.top = s
     this.moon.shadow.camera.bottom = -s
-    this.moon.shadow.bias = -0.0006
-    this.moon.shadow.normalBias = 0.6
+    this.moon.shadow.bias = -0.002
+    this.moon.shadow.normalBias = 2.2
     this.scene.add(this.hemi, this.moon, this.moon.target)
 
     this.terrainMesh = this.buildTerrain()
@@ -212,7 +213,7 @@ export class World {
   private terrainColor(x: number, z: number, h: number, slope: number, w: Record<RegionId, number>, trail: number, urban: number, out: THREE.Color): void {
     const n = Math.sin(x * 0.31) * Math.cos(z * 0.27) * 0.5 + Math.sin(x * 0.07 + z * 0.11) * 0.5
     const c = new THREE.Color('#3c4a2e')
-    const grass = new THREE.Color('#44522f').lerp(new THREE.Color('#57633a'), n * 0.5 + 0.5)
+    const grass = new THREE.Color('#4b5b35').lerp(new THREE.Color('#5e6a3f'), n * 0.5 + 0.5)
     const forest = new THREE.Color('#26351f').lerp(new THREE.Color('#33462a'), n * 0.5 + 0.5)
     const hills = new THREE.Color('#39462d')
     const desert = new THREE.Color('#7e6d4c').lerp(new THREE.Color('#95815a'), n * 0.5 + 0.5)
@@ -223,7 +224,7 @@ export class World {
     c.copy(grass)
     c.lerp(forest, w.forest)
     c.lerp(hills, w.hills * 0.8)
-    c.lerp(desert, w.desert)
+    c.lerp(desert, Math.min(1, w.desert * 1.3))
     const rocky = clamp(w.mountain * 1.2 + smoothstep(0.55, 1.1, slope) * 0.8, 0, 1)
     c.lerp(rock, rocky)
     if (h > 46) c.lerp(snow, smoothstep(46, 66, h) * (1 - slope * 0.35))
@@ -242,8 +243,61 @@ export class World {
     this.buildCity()
     this.buildLandmarks()
     this.buildInstances()
+    this.buildGrass()
     this.buildLampLights()
     this.collectLootSpots()
+  }
+
+  /** 草原與丘陵上的雜草：一次繪製上萬叢，靠風場擺動。 */
+  private buildGrass(): void {
+    const r = rng(31337)
+    const t = this.terrain
+    const geo = X.grassTuft(7)
+    const mat = windify(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }), 0.5, 0.55, 0.03)
+    const max = 15000
+    const mesh = new THREE.InstancedMesh(geo, mat, max)
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const s = new THREE.Vector3()
+    const p = new THREE.Vector3()
+    const up = new THREE.Vector3(0, 1, 0)
+    const tint = new THREE.Color()
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3)
+    let n = 0
+    const step = 2.9
+    for (let gz = -WORLD.half + 6; gz < WORLD.half - 6 && n < max; gz += step) {
+      for (let gx = -WORLD.half + 6; gx < WORLD.half - 6 && n < max; gx += step) {
+        const x = gx + (r() - 0.5) * step * 1.9
+        const z = gz + (r() - 0.5) * step * 1.9
+        const h = t.heightAt(x, z)
+        if (h < 0.7) continue
+        const slope = t.slopeAt(x, z)
+        if (slope > 0.8) continue
+        const w = t.weightsAt(x, z)
+        if (w.city > 0.2 || w.desert > 0.3) continue
+        if (w.mountain > 0.6 && h > 34) continue
+        if (t.urbanAt(x, z) > 0.15) continue
+        if (t.trailAt(x, z) > 0.35) continue
+        const sc = (0.75 + r() * 0.85) * (w.forest > 0.35 ? 1.25 : 1)
+        p.set(x, h - 0.03, z)
+        q.setFromAxisAngle(up, r() * Math.PI * 2)
+        s.set(sc, sc * (0.8 + r() * 0.5), sc)
+        m.compose(p, q, s)
+        mesh.setMatrixAt(n, m)
+        tint.setHSL(0.2 + r() * 0.07, 0.26 + r() * 0.2, 0.4 + r() * 0.17)
+        mesh.setColorAt(n, tint)
+        n += 1
+      }
+    }
+    mesh.count = n
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    mesh.receiveShadow = false
+    mesh.castShadow = false
+    mesh.frustumCulled = false
+    mesh.name = 'grass'
+    this.group.add(mesh)
   }
 
   private add(kind: PropKind, x: number, z: number, yaw: number, scale = 1, y?: number): void {
@@ -290,6 +344,8 @@ export class World {
           this.add(w.mountain > 0.4 && h > 30 ? 'snowRock' : 'rock', x, z, r() * Math.PI * 2, 0.6 + r() * 1.5)
           continue
         }
+        // 碎石堆
+        if (k > 0.66 && k < 0.7) { this.add('pebbles', x, z, r() * Math.PI * 2, 0.7 + r() * 0.9); continue }
         // 沙漠仙人掌
         if (w.desert > 0.4 && k > 0.7 && k < 0.735) {
           this.add('cactus', x, z, r() * Math.PI * 2, 0.8 + r() * 0.6)
@@ -332,23 +388,33 @@ export class World {
     const span = (half * 2 - road * (blocks + 1)) / blocks
     const y0 = CITY.y
     // 鋪面：柏油與人行道
-    const asphalt = new THREE.MeshStandardMaterial({ color: '#22262a', roughness: 0.62, metalness: 0.05 })
-    const concreteMat = new THREE.MeshStandardMaterial({ color: '#4b4d4a', roughness: 0.85 })
+    const asphalt = asphaltMaterial()
+    const concreteMat = sidewalkMaterial()
     const paint = new THREE.MeshBasicMaterial({ color: '#b9b07a' })
     const pad = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + 8, 0.4, half * 2 + 8), asphalt)
     pad.position.set(POI.city.x, y0 - 0.18, POI.city.z)
     pad.receiveShadow = true
     this.group.add(pad)
-    for (let i = 0; i <= blocks; i += 1) {
-      const off = -half + road * (i + 0.5) + span * i
-      // 橫向與縱向道路的人行道
-      for (const axis of [0, 1]) {
-        const sx = axis === 0 ? half * 2 : span + road * 0.9
-        const sz = axis === 0 ? span + road * 0.9 : half * 2
-        const walk = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.22, sz), concreteMat)
-        walk.position.set(axis === 0 ? POI.city.x : POI.city.x + off, y0 + 0.02, axis === 0 ? POI.city.z + off : POI.city.z)
-        walk.receiveShadow = true
-        this.group.add(walk)
+    // 每個街區外圍一圈人行道（柏油留在道路與街區內部）
+    const walkW = 2.6
+    const walkGeo = new THREE.BoxGeometry(span, 0.24, walkW)
+    const walkGeoV = new THREE.BoxGeometry(walkW, 0.24, span - walkW * 2)
+    for (let bi = 0; bi < blocks; bi += 1) {
+      for (let bj = 0; bj < blocks; bj += 1) {
+        const cx = POI.city.x - half + road + span / 2 + bi * (span + road)
+        const cz = POI.city.z - half + road + span / 2 + bj * (span + road)
+        for (const dz of [-1, 1]) {
+          const walk = new THREE.Mesh(walkGeo, concreteMat)
+          walk.position.set(cx, y0 + 0.03, cz + dz * (span / 2 - walkW / 2))
+          walk.receiveShadow = true
+          this.group.add(walk)
+        }
+        for (const dx of [-1, 1]) {
+          const walk = new THREE.Mesh(walkGeoV, concreteMat)
+          walk.position.set(cx + dx * (span / 2 - walkW / 2), y0 + 0.03, cz)
+          walk.receiveShadow = true
+          this.group.add(walk)
+        }
       }
     }
     // 道路中線
@@ -565,7 +631,34 @@ export class World {
   }
 
   private buildLampLights(): void {
-    // 幾盞真正照亮路面的街燈（其餘以自發光燈頭呈現，節省光源）。
+    // 每盞街燈在地面投一圈暖光（貼圖加色，成本低），再加上幾盞真正的點光源。
+    const lampsAll = this.placements.get('lamp') ?? []
+    if (lampsAll.length) {
+      const cv = document.createElement('canvas')
+      cv.width = cv.height = 128
+      const cx = cv.getContext('2d')!
+      const g = cx.createRadialGradient(64, 64, 4, 64, 64, 64)
+      g.addColorStop(0, 'rgba(255,214,150,0.55)')
+      g.addColorStop(0.45, 'rgba(255,190,120,0.22)')
+      g.addColorStop(1, 'rgba(255,170,90,0)')
+      cx.fillStyle = g
+      cx.fillRect(0, 0, 128, 128)
+      const tex = new THREE.CanvasTexture(cv)
+      const geo = new THREE.PlaneGeometry(10, 10)
+      geo.rotateX(-Math.PI / 2)
+      const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }), lampsAll.length)
+      const m = new THREE.Matrix4()
+      lampsAll.forEach((p, i) => {
+        // 燈頭在模型 +x 方向 2 公尺處
+        const hx = p.x + Math.cos(p.yaw) * 2
+        const hz = p.z - Math.sin(p.yaw) * 2
+        m.makeTranslation(hx, this.terrain.surfaceAt(hx, hz) + 0.08, hz)
+        mesh.setMatrixAt(i, m)
+      })
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.renderOrder = 3
+      this.group.add(mesh)
+    }
     const r = rng(31337)
     const spots: THREE.Vector3[] = []
     const lamps = this.placements.get('lamp') ?? []

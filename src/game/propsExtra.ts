@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { part, merge, blob, type ColorFn } from './props'
-import { rng } from './noise'
+import { rng, clamp } from './noise'
 
 /**
  * 夜嚎荒原專屬的程序化道具：松樹、廢城建築、街燈、車骸、貨櫃、沙袋、仙人掌……
@@ -35,8 +35,8 @@ export function pineTree(seed: number, scale = 1): THREE.BufferGeometry {
   for (let i = 0; i < tiers; i += 1) {
     const t = i / (tiers - 1)
     const y = H * (0.3 + t * 0.66)
-    const rad = (3.4 - t * 2.6) * scale * (0.85 + r() * 0.3)
-    const h = (2.6 - t * 1.2) * scale
+    const rad = (3.0 - t * 2.3) * scale * (0.85 + r() * 0.3)
+    const h = (3.4 - t * 1.4) * scale
     const cone = new THREE.ConeGeometry(rad, h, 9, 1)
     const pos = cone.getAttribute('position')
     for (let k = 0; k < pos.count; k += 1) {
@@ -46,7 +46,12 @@ export function pineTree(seed: number, scale = 1): THREE.BufferGeometry {
     }
     cone.computeVertexNormals()
     const base = greens[i % greens.length]
-    parts.push(part(cone, (p, n) => mix('#0f221a', n.y > 0.2 ? '#c8d6d2' : base, n.y > 0.55 ? (n.y - 0.55) * 1.6 : 0.35 + (p.y - y) * 0.12), [0, y, 0], [0, r() * 3, 0]))
+    // 依針葉層內的相對高度著色：底部深綠，僅最上緣薄薄一層積雪。
+    parts.push(part(cone, (p) => {
+      const t = clamp((p.y - (y - h / 2)) / h, 0, 1)
+      const green = mix('#13241b', base, 0.35 + t * 0.55)
+      return t > 0.9 ? mix(green.getStyle(), '#9db1b3', (t - 0.9) / 0.1 * 0.4) : green
+    }, [0, y, 0], [0, r() * 3, 0]))
   }
   // 裸露樹根
   for (let i = 0; i < 4; i += 1) {
@@ -101,11 +106,14 @@ function facade(w: number, d: number, floors: number, floorH: number, seed: numb
         const t = (i + 0.5) / count - 0.5
         const along = t * (yaw % Math.PI === 0 ? w : d) * 0.92
         const y = f * floorH + floorH * 0.55
-        const x = cx + Math.cos(yaw) * along + Math.sin(yaw) * 0.06
-        const z = cz + Math.sin(yaw) * along + Math.cos(yaw) * 0.06
+        const nx = Math.sin(yaw)
+        const nz = Math.cos(yaw)
+        const x = cx + Math.cos(yaw) * along + nx * 0.06
+        const z = cz + Math.sin(yaw) * along + nz * 0.06
         // 凹入的窗洞
         body.push(part(new THREE.BoxGeometry(winW + 0.5, winH + 0.5, 0.4), '#0b0d0f', [x, y, z], [0, -yaw, 0]))
-        glow.push(part(new THREE.BoxGeometry(winW, winH, 0.12), windowMat(seed + f * 31 + i + count * 7, warm), [x, y, z], [0, -yaw, 0]))
+        // 窗面推到窗洞外緣，否則會被深色窗洞方塊擋住
+        glow.push(part(new THREE.BoxGeometry(winW, winH, 0.08), windowMat(seed + f * 31 + i + count * 7, warm), [x + nx * 0.17, y, z + nz * 0.17], [0, -yaw, 0]))
         // 窗台
         body.push(part(new THREE.BoxGeometry(winW + 0.7, 0.16, 0.6), mix(wall, '#0d0f11', 0.35), [x, y - winH / 2 - 0.2, z], [0, -yaw, 0]))
         if (r() > 0.82) body.push(part(new THREE.BoxGeometry(1.0, 0.35, 0.7), '#2a2d30', [x + 0.2, y - winH / 2 - 0.5, z], [0, -yaw, 0]))
@@ -431,17 +439,19 @@ export function cactus(seed: number): THREE.BufferGeometry {
 /** 風化骨骸：沙海中的巨型肋骨架。 */
 export function ribCage(seed: number): THREE.BufferGeometry {
   const r = rng(seed)
-  const bone = (_p: THREE.Vector3, n: THREE.Vector3) => mix('#a89a7a', '#e8e0c8', 0.45 + n.y * 0.4)
+  const bone = (_p: THREE.Vector3, n: THREE.Vector3) => mix('#7d7460', '#b8ad8e', 0.35 + n.y * 0.45)
   const parts: THREE.BufferGeometry[] = []
+  // 巨獸遺骸：半埋沙中的脊梁與肋骨，尺度收斂、骨質偏灰褐
+  parts.push(part(new THREE.CylinderGeometry(0.3, 0.36, 13, 7), bone, [0, 0.4, 0], [Math.PI / 2, 0, 0]))
   for (let i = 0; i < 9; i += 1) {
-    const z = i * 1.5 - 6
-    const size = 4 + Math.sin((i / 8) * Math.PI) * 3
+    const z = i * 1.3 - 5.2
+    const size = 2.2 + Math.sin((i / 8) * Math.PI) * 1.5
     for (const side of [-1, 1]) {
-      const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 1.2, z), new THREE.Vector3(side * size, size * 0.8, z + 0.6), new THREE.Vector3(side * size * 0.8, 0, z + 1.2))
-      parts.push(part(new THREE.TubeGeometry(curve, 8, 0.22 - i * 0.008, 5), bone))
+      const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0.5, z), new THREE.Vector3(side * size, size * 0.75, z + 0.3), new THREE.Vector3(side * size * 0.55, -0.2, z + 0.9))
+      parts.push(part(new THREE.TubeGeometry(curve, 7, 0.11 - i * 0.004, 5), bone))
     }
   }
-  parts.push(part(blob(1.8, 1, 0.12, seed), bone, [0, 1.2, -8], [0.2, 0, 0], [1.0, 0.7, 1.4]))
+  parts.push(part(blob(1.1, 1, 0.18, seed), bone, [0, 0.6, -7.2], [0.15, 0, 0], [0.9, 0.8, 1.3]))
   void r
   return merge(parts)
 }
@@ -501,3 +511,78 @@ export function satelliteDish(seed: number): BuildingParts {
   void seed
   return { body: merge(body), glow: merge(glow) }
 }
+
+// ─── 地面植被 ──────────────────────────────────────────────────────────────
+
+/** 地面碎石堆：草原與路邊的近景細節。 */
+export function pebbleCluster(seed: number): THREE.BufferGeometry {
+  const r = rng(seed)
+  const parts: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 7; i += 1) {
+    const a = r() * Math.PI * 2
+    const d = r() * 0.7
+    const sz = 0.07 + r() * 0.16
+    const g = new THREE.IcosahedronGeometry(sz, 0)
+    const p = g.getAttribute('position')
+    for (let k = 0; k < p.count; k += 1) {
+      p.setXYZ(k, p.getX(k) * (0.8 + r() * 0.5), p.getY(k) * 0.6, p.getZ(k) * (0.8 + r() * 0.5))
+    }
+    g.computeVertexNormals()
+    parts.push(part(g, mix('#45463f', '#71726a', r() * 0.7), [Math.cos(a) * d, sz * 0.25, Math.sin(a) * d], [0, r() * 6, 0]))
+  }
+  return merge(parts)
+}
+
+/** 一簇雜草：數片斜出的細長葉片，讓草原在近距離有細節。 */
+export function grassTuft(seed: number): THREE.BufferGeometry {
+  const r = rng(seed)
+  const pos: number[] = []
+  const nrm: number[] = []
+  const clr: number[] = []
+  const idx: number[] = []
+  const root = col('#2b3820')
+  const blades = 7
+  let v = 0
+  for (let i = 0; i < blades; i += 1) {
+    const a = (i / blades) * Math.PI * 2 + r() * 0.9
+    const h = 0.3 + r() * 0.45
+    const w = 0.05 + r() * 0.025
+    const lean = 0.22 + r() * 0.4
+    const tip = mix('#75854a', '#c2b874', r() * 0.6)
+    const ox = Math.cos(a) * 0.05
+    const oz = Math.sin(a) * 0.05
+    const dx = Math.cos(a) * lean * h
+    const dz = Math.sin(a) * lean * h
+    const px = Math.cos(a + Math.PI / 2) * w
+    const pz = Math.sin(a + Math.PI / 2) * w
+    // 三層四邊形，越上面越窄，頂端收成尖
+    const rows = [0, 0.55, 0.85, 1]
+    for (let k = 0; k < rows.length; k += 1) {
+      const t = rows[k]
+      const taper = 1 - t * 0.92
+      const bx = ox + dx * t
+      const bz = oz + dz * t
+      pos.push(bx - px * taper, h * t, bz - pz * taper)
+      pos.push(bx + px * taper, h * t, bz + pz * taper)
+      // 葉片法線略朝上：模擬整叢草受天空漫射光的效果，避免近景一片死黑
+      const nx = Math.cos(a) * 0.45
+      const nz = Math.sin(a) * 0.45
+      const nl = Math.hypot(nx, 1, nz)
+      nrm.push(nx / nl, 1 / nl, nz / nl, nx / nl, 1 / nl, nz / nl)
+      const c = root.clone().lerp(tip, Math.min(1, t * 1.15))
+      clr.push(c.r, c.g, c.b, c.r, c.g, c.b)
+    }
+    for (let k = 0; k < rows.length - 1; k += 1) {
+      const b = v + k * 2
+      idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2)
+    }
+    v += rows.length * 2
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3))
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(clr, 3))
+  geo.setIndex(idx)
+  return geo
+}
+

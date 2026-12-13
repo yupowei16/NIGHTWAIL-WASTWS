@@ -39,3 +39,15 @@
 - 不可直接覆寫既有檔案：先寫 *.new.ts 再 mv。
 - 建造流程：pnpm build → scripts/smoke.mjs；存檔用 GAME_RUNTIME save-threejs.mjs（見 game-threejs-assets.md）。
 - GAME_RUNTIME=/home/ubuntu/.manus-addons/manus-webdev-sha-40be68e0907e9050/runtime/game-dev
+
+## 精緻化第二輪（2026-12）
+- 地形材質：近景微凹凸（fbm 梯度擾動法線）、碎石斑點、雨水薄層掠射冷光；斑塊對比調柔。
+- 新增柏油（細粒噪點、裂縫、積水低粗糙度＋菲涅爾天光）與人行道磚（1.4m 接縫、污痕）材質。
+- 城市：修正窗戶被窗洞方塊遮住（窗面推到洞口外緣，夜裡整城亮窗）；人行道改為街區外圍 2.6m 寬鋪面，柏油留在道路與街區內；每盞街燈地面加 10m 暖光暈（InstancedMesh 加色貼圖）。
+- 松樹：依針葉層內相對高度著色，修正整棵被雪色蓋成灰白的問題；加高錐層、積雪只留最上緣。
+- 灌木：7-10 團不規則葉團＋尖葉，取代圓球堆。
+- 草叢：新增 grassTuft()（三角形直接建構、法線略朝上）＋ world.buildGrass() 15000 叢 InstancedMesh、windify 擺動、逐叢色調；地面另撒碎石堆 pebbles。
+- 水面：雨滴漣漪縮小、加密、減弱。
+- 手槍視角模型重製：滑套刻紋、準星/照門氚光點、槍管襯套、扳機護弓、握把格紋、擊錘、雙手包握；通用 hand() 改為手掌＋四指＋拇指＋圓柱前臂。
+- 介面：body::after 固定暗角。
+- 除錯腳本：scripts/tour.mjs（各 POI 巡覽截圖）、scripts/probe.mjs（武器模型三視圖＋持槍視角）。

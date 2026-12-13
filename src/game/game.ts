@@ -183,8 +183,8 @@ export class Game {
     this.map.reset()
     this.weapons.clear()
     this.weapons.equip('pistol', true)
-    this.player.teleport(POI.spawn.x, POI.spawn.z, Math.PI * 0.75)
-    this.cam.yaw = Math.PI * 0.75
+    this.player.teleport(POI.spawn.x, POI.spawn.z, 2.28)
+    this.cam.yaw = 2.28
     this.cam.pitch = 0
     this.shops.refreshAll()
     this.loot.sprinkle(new THREE.Vector3(POI.spawn.x, 0, POI.spawn.z), 40, 12)

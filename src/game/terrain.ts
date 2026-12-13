@@ -21,7 +21,7 @@ export const WORLD = {
 } as const
 
 export const POI = {
-  spawn: { x: 46, z: -46 },
+  spawn: { x: 70, z: -20 },
   city: { x: 150, z: -150 },
   shopCity: { x: 118, z: -118 },
   shopLake: { x: 34, z: 18 },

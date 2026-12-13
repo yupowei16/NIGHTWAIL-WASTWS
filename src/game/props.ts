@@ -230,13 +230,20 @@ export function bigLeafPlant(seed: number): THREE.BufferGeometry {
 export function bush(seed: number, palette: string[]): THREE.BufferGeometry {
   const r = rng(seed)
   const parts: THREE.BufferGeometry[] = []
-  const n = 4 + Math.floor(r() * 2)
+  // 不規則的小葉團堆疊，外圍再長出幾撮尖葉，避免變成一顆顆圓球
+  const n = 7 + Math.floor(r() * 3)
   for (let i = 0; i < n; i += 1) {
-    const a = r() * Math.PI * 2
-    const d = i === 0 ? 0 : 0.5 + r() * 0.4
-    const rad = 0.55 + r() * 0.45
+    const a = (i / n) * Math.PI * 2 + r() * 0.8
+    const d = i === 0 ? 0 : 0.35 + r() * 0.65
+    const rad = 0.28 + r() * 0.34
     const base = palette[Math.floor(r() * palette.length)]
-    parts.push(part(blob(rad, 1, 0.25, seed + i * 7), (_p, nn) => mix(palette[0], base, 0.45 + nn.y * 0.5), [Math.cos(a) * d, rad * 0.75, Math.sin(a) * d], [0, 0, 0], [1, 0.85, 1]))
+    parts.push(part(blob(rad, 1, 0.35, seed + i * 7), (_p, nn) => mix(palette[0], base, 0.3 + nn.y * 0.6), [Math.cos(a) * d, rad * (0.7 + r() * 0.5), Math.sin(a) * d], [0, r() * 3, 0], [1, 0.7 + r() * 0.3, 1]))
+  }
+  for (let i = 0; i < 7; i += 1) {
+    const a = r() * Math.PI * 2
+    const d = 0.5 + r() * 0.5
+    const h = 0.5 + r() * 0.6
+    parts.push(part(new THREE.ConeGeometry(0.06 + r() * 0.05, h, 4), (_p, nn) => mix('#1a2618', palette[palette.length - 1], 0.3 + nn.y * 0.5), [Math.cos(a) * d, h * 0.4, Math.sin(a) * d], [Math.sin(a) * 0.5, r() * 3, -Math.cos(a) * 0.5]))
   }
   return merge(parts)
 }
@@ -393,10 +400,19 @@ export function acacia(seed: number): THREE.BufferGeometry {
     parts.push(part(new THREE.CylinderGeometry(0.08, 0.16, len, 5), '#6b4a30', [(lean * H + bx) / 2 + Math.cos(a) * 0.3, H + 0.5, bz / 2 + Math.sin(a) * 0.3], [Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9]))
     tips.push([bx + Math.cos(a) * 0.5, bz + Math.sin(a) * 0.5])
   }
+  // 傘狀樹冠：每根枝梢長出幾團扁圓葉團
   for (const [x, z] of tips) {
-    parts.push(part(blob(1.9 + r() * 0.8, 1, 0.2, seed + x * 10), (_p, n) => mix('#5b6f2a', '#a8b44a', 0.35 + n.y * 0.6), [x, H + 1.4, z], [0, 0, 0], [1.3, 0.34, 1.3]))
+    for (let k = 0; k < 3; k += 1) {
+      const a = r() * Math.PI * 2
+      const d = k === 0 ? 0 : 0.6 + r() * 0.9
+      const rad = 1.1 + r() * 0.7
+      parts.push(part(blob(rad, 1, 0.22, seed + x * 10 + k), (_p, n) => mix('#3d4c1c', '#7d8a34', 0.3 + n.y * 0.55), [x + Math.cos(a) * d, H + 1.3 + k * 0.25, z + Math.sin(a) * d], [0, r() * 3, 0], [1.25, 0.5, 1.25]))
+    }
   }
-  parts.push(part(blob(2.4, 1, 0.2, seed + 77), (_p, n) => mix('#5b6f2a', '#b5bd52', 0.35 + n.y * 0.6), [lean * H, H + 1.8, 0], [0, 0, 0], [1.4, 0.3, 1.4]))
+  for (let k = 0; k < 4; k += 1) {
+    const a = r() * Math.PI * 2
+    parts.push(part(blob(1.0 + r() * 0.5, 1, 0.22, seed + 77 + k), (_p, n) => mix('#3d4c1c', '#8a9440', 0.3 + n.y * 0.55), [lean * H + Math.cos(a) * 1.3, H + 1.7, Math.sin(a) * 1.3], [0, r() * 3, 0], [1.3, 0.55, 1.3]))
+  }
   return merge(parts)
 }
 

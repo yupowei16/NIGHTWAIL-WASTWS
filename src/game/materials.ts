@@ -70,14 +70,107 @@ export function terrainMaterial(): THREE.MeshStandardMaterial {
         float nB = cw_noise(vWorldP.xz * 1.3);
         float nC = cw_fbm(vWorldP.xz * 0.045 + 11.0);
         float pool = smoothstep(0.52, 0.72, nC) * uWet;
-        diffuseColor.rgb *= 0.84 + 0.24 * nA + 0.07 * nB;
+        diffuseColor.rgb *= 0.92 + 0.13 * nA + 0.04 * nB;
         diffuseColor.rgb *= 1.0 - 0.32 * pool;`)
       .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.3, uWet * 0.5 + pool * 0.45);`)
       .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
         totalEmissiveRadiance += vec3(0.03, 0.05, 0.07) * pool * 0.35;`)
+      // 近距離微凹凸：碎石、草根與泥濘讓地面不再是一片平滑色塊。
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        {
+          float e = 0.35;
+          float h0 = cw_noise(vWorldP.xz * 0.9);
+          float hx = cw_noise((vWorldP.xz + vec2(e, 0.0)) * 0.9);
+          float hz = cw_noise((vWorldP.xz + vec2(0.0, e)) * 0.9);
+          float dc = distance(cameraPosition, vWorldP);
+          float bump = (1.0 - pool * 0.7) * (1.0 - smoothstep(6.0, 26.0, dc));
+          // 近景再疊一層高頻碎石感，10 公尺外淡出以避免摩爾紋
+          float near = (1.0 - pool) * (1.0 - smoothstep(2.5, 11.0, dc));
+          float f0 = cw_fbm(vWorldP.xz * 2.8);
+          float fx = cw_fbm((vWorldP.xz + vec2(0.08, 0.0)) * 2.8);
+          float fz = cw_fbm((vWorldP.xz + vec2(0.0, 0.08)) * 2.8);
+          normal = normalize(normal + vec3((h0 - hx) * 1.4, 0.0, (h0 - hz) * 1.4) * bump
+                                   + vec3((f0 - fx) * 6.0, 0.0, (f0 - fz) * 6.0) * near);
+        }`)
+      .replace('#include <opaque_fragment>', /* glsl */ `
+        {
+          float speck = smoothstep(0.74, 0.84, cw_noise(vWorldP.xz * 5.5)) * (1.0 - pool) * (1.0 - smoothstep(14.0, 42.0, distance(cameraPosition, vWorldP)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.25, 0.23), speck * 0.3);
+          // 雨水薄層：低角度掠射時泛起冷色微光。
+          vec3 Vw = normalize(cameraPosition - vWorldP);
+          float sheen = pow(1.0 - max(dot(Vw, normal), 0.0), 4.0) * uWet;
+          diffuseColor.rgb += vec3(0.06, 0.09, 0.12) * sheen;
+        }
+        #include <opaque_fragment>`)
   }
   mat.customProgramCacheKey = () => 'nw-terrain'
+  return mat
+}
+
+/** 濕柏油：細粒噪點、裂縫、積水與路面反光。 */
+export function asphaltMaterial(): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ color: '#2b2f34', roughness: 0.72, metalness: 0.04 })
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uTime = WORLD_UNIFORMS.uTime
+    shader.uniforms.uWet = WORLD_UNIFORMS.uWet
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldP;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldP = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform float uTime;\nuniform float uWet;\nvarying vec3 vWorldP;\n${NOISE_GLSL}`)
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        float grain = cw_noise(vWorldP.xz * 3.6) * 0.5 + cw_noise(vWorldP.xz * 0.9 + 2.0) * 0.5;
+        float blotch = cw_fbm(vWorldP.xz * 0.22);
+        diffuseColor.rgb *= 0.9 + 0.16 * grain + 0.1 * blotch;
+        // 裂縫
+        float crack = smoothstep(0.018, 0.0, abs(cw_noise(vWorldP.xz * 0.55 + 7.0) - 0.5));
+        diffuseColor.rgb *= 1.0 - crack * 0.3;
+        // 積水
+        float pool = smoothstep(0.56, 0.74, cw_fbm(vWorldP.xz * 0.11 + 3.0)) * uWet;
+        diffuseColor.rgb *= 1.0 - 0.34 * pool;`)
+      .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.08, pool);`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        {
+          float e = 0.25;
+          float h0 = cw_noise(vWorldP.xz * 2.0);
+          float hx = cw_noise((vWorldP.xz + vec2(e, 0.0)) * 2.0);
+          float hz = cw_noise((vWorldP.xz + vec2(0.0, e)) * 2.0);
+          normal = normalize(normal + vec3((h0 - hx) * 0.35, 0.0, (h0 - hz) * 0.35) * (1.0 - pool));
+        }`)
+      .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+        {
+          vec3 Vp = normalize(cameraPosition - vWorldP);
+          float fres = pow(1.0 - max(dot(Vp, normal), 0.0), 2.5);
+          totalEmissiveRadiance += mix(vec3(0.015, 0.025, 0.04), vec3(0.14, 0.19, 0.24), fres) * pool;
+        }`)
+  }
+  mat.customProgramCacheKey = () => 'nw-asphalt'
+  return mat
+}
+
+/** 人行道混凝土磚：接縫與濕痕。 */
+export function sidewalkMaterial(): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ color: '#4d504c', roughness: 0.82 })
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uWet = WORLD_UNIFORMS.uWet
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldP;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldP = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform float uWet;\nvarying vec3 vWorldP;\n${NOISE_GLSL}`)
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        // 每 1.4 公尺一塊的鋪面接縫
+        vec2 t = fract(vWorldP.xz / 1.4);
+        float joint = smoothstep(0.03, 0.0, min(min(t.x, 1.0 - t.x), min(t.y, 1.0 - t.y)));
+        float grain = cw_noise(vWorldP.xz * 6.0);
+        diffuseColor.rgb *= 0.88 + 0.18 * grain;
+        diffuseColor.rgb *= 1.0 - joint * 0.45;
+        float stain = smoothstep(0.5, 0.72, cw_fbm(vWorldP.xz * 0.3 + 5.0));
+        diffuseColor.rgb *= 1.0 - stain * 0.28 * uWet;`)
+  }
+  mat.customProgramCacheKey = () => 'nw-sidewalk'
   return mat
 }
 
@@ -148,13 +241,13 @@ export function waterMaterial(heights: THREE.Texture, level: number, palette: { 
         vec3 col = mix(uShallow, uMid, smoothstep(0.2, 3.5, depth));
         col = mix(col, uDeep, smoothstep(3.5, 16.0, depth));
         // Rain rings: expanding circles scattered over the surface.
-        vec2 cell = floor(p * 0.6);
+        vec2 cell = floor(p * 1.15);
         float h = cw_hash(cell);
-        vec2 c = (cell + vec2(cw_hash(cell + 3.1), cw_hash(cell + 7.7))) / 0.6;
+        vec2 c = (cell + vec2(cw_hash(cell + 3.1), cw_hash(cell + 7.7))) / 1.15;
         float phase = fract(t * 0.55 + h);
         float d = length(p - c);
-        float ring = smoothstep(0.07, 0.0, abs(d - phase * 1.1)) * (1.0 - phase);
-        col += ring * 0.16 * vec3(0.7, 0.85, 0.95);
+        float ring = smoothstep(0.045, 0.0, abs(d - phase * 0.6)) * (1.0 - phase);
+        col += ring * 0.1 * vec3(0.7, 0.85, 0.95);
         vec3 V = normalize(cameraPosition - vWorld);
         float fres = pow(1.0 - max(dot(V, nrm), 0.0), 3.0);
         col = mix(col, uSky, fres * 0.45);

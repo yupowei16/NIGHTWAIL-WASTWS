@@ -58,7 +58,7 @@ export class Weather {
     const x = this.base[i * 3] + cx
     const y = this.base[i * 3 + 1] + cy
     const z = this.base[i * 3 + 2] + cz
-    const len = 0.55 + (i % 5) * 0.06
+    const len = 0.32 + (i % 5) * 0.045
     this.pos[o] = x
     this.pos[o + 1] = y
     this.pos[o + 2] = z
@@ -88,7 +88,7 @@ export class Weather {
     }
     ;(this.rain.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
     this.rain.visible = this.intensity > 0.05
-    this.mat.opacity = 0.2 + this.intensity * 0.18
+    this.mat.opacity = 0.14 + this.intensity * 0.14
 
     // 閃電
     this.bolt -= dt

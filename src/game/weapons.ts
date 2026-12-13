@@ -35,6 +35,7 @@ const mats = {
   poly: new THREE.MeshStandardMaterial({ color: '#32363a', metalness: 0.15, roughness: 0.68 , emissive: '#4a4f55', emissiveIntensity: 0.12, envMapIntensity: 0.2 }),
   wood: new THREE.MeshStandardMaterial({ color: '#5c3a20', metalness: 0.05, roughness: 0.72 , emissive: '#7a5230', emissiveIntensity: 0.12, envMapIntensity: 0.2 }),
   tan: new THREE.MeshStandardMaterial({ color: '#8a7a58', metalness: 0.2, roughness: 0.6 , emissive: '#a89370', emissiveIntensity: 0.12, envMapIntensity: 0.2 }),
+  grip: new THREE.MeshStandardMaterial({ color: '#4b5157', metalness: 0.55, roughness: 0.5, emissive: '#5e666e', emissiveIntensity: 0.12, envMapIntensity: 0.2 }),
   brass: new THREE.MeshStandardMaterial({ color: '#c8a050', metalness: 0.95, roughness: 0.28 , emissive: '#d8b060', emissiveIntensity: 0.12, envMapIntensity: 0.2 }),
   glove: new THREE.MeshStandardMaterial({ color: '#2b2724', metalness: 0, roughness: 0.9 , emissive: '#3d3733', emissiveIntensity: 0.12, envMapIntensity: 0.2 }),
   glass: new THREE.MeshStandardMaterial({ color: '#7fd0ff', emissive: '#2e6f8f', emissiveIntensity: 1.4, metalness: 0.2, roughness: 0.12 }),
@@ -57,12 +58,25 @@ function cyl(r0: number, r1: number, h: number, mat: THREE.Material, x = 0, y = 
   return m
 }
 
-/** 握槍的右手：前臂 + 手套，讓第一人稱更有實感。 */
+/** 握槍的手：手掌、四指包握、拇指與袖子，讓第一人稱更有實感。 */
 function hand(x: number, y: number, z: number, rz = 0): THREE.Group {
   const g = new THREE.Group()
-  g.add(box(0.065, 0.075, 0.085, mats.glove, 0, 0, 0, 0, 0, rz))
-  g.add(box(0.08, 0.08, 0.2, mats.poly, 0.015, -0.075, 0.12, 0.35, 0, 0))
+  // 手掌
+  g.add(box(0.05, 0.078, 0.072, mats.glove, 0, 0, 0.02))
+  // 四指繞過握把前方，兩節指節帶一點弧度
+  for (let i = 0; i < 4; i += 1) {
+    const yy = 0.027 - i * 0.019
+    g.add(box(0.045, 0.016, 0.03, mats.glove, 0.002, yy, -0.026, 0.4))
+    g.add(box(0.04, 0.014, 0.022, mats.glove, 0.004, yy - 0.006, -0.046, 1.0))
+  }
+  // 拇指貼在槍身左側
+  g.add(box(0.016, 0.02, 0.075, mats.glove, -0.028, 0.026, -0.018, 0, 0.12, 0.25))
+  // 手腕、袖口與前臂（前臂往畫面外延伸，越遠越粗）
+  g.add(box(0.045, 0.055, 0.07, mats.glove, 0, -0.008, 0.085, 0.12))
+  g.add(cyl(0.038, 0.038, 0.028, mats.glove, 0.008, -0.03, 0.12, 12))
+  g.add(cyl(0.036, 0.05, 0.26, mats.poly, 0.016, -0.048, 0.26, 12))
   g.position.set(x, y, z)
+  g.rotation.z = rz
   return g
 }
 
@@ -70,19 +84,54 @@ export type ViewModel = { group: THREE.Group; muzzle: THREE.Object3D; hip: THREE
 
 function buildPistol(): ViewModel {
   const g = new THREE.Group()
-  g.add(box(0.055, 0.062, 0.26, mats.steel, 0, 0.02, -0.06))
-  g.add(box(0.05, 0.03, 0.24, mats.dark, 0, -0.012, -0.05))
-  g.add(box(0.048, 0.135, 0.06, mats.poly, 0, -0.085, 0.035, 0.22))
-  g.add(box(0.012, 0.05, 0.04, mats.dark, 0, -0.05, -0.01))
-  g.add(box(0.02, 0.014, 0.014, mats.dark, 0, 0.056, -0.17))
-  g.add(box(0.02, 0.014, 0.014, mats.dark, 0, 0.056, 0.05))
-  g.add(cyl(0.011, 0.011, 0.035, mats.dark, 0, 0.02, -0.2, 10))
-  g.add(box(0.008, 0.02, 0.05, mats.brass, 0.03, 0.03, -0.02))
-  g.add(hand(0, -0.08, 0.05, -0.1))
+  const body = new THREE.Group()
+  g.add(body)
+  // 套筒：上緣帶斜切、前後準星與後方止滑刻紋
+  body.add(box(0.05, 0.05, 0.235, mats.steel, 0, 0.03, -0.075))
+  body.add(box(0.044, 0.014, 0.235, mats.steel, 0, 0.056, -0.075))
+  for (let i = 0; i < 7; i += 1) {
+    body.add(box(0.052, 0.03, 0.0022, mats.grip, 0, 0.032, 0.014 + i * 0.0075))
+  }
+  body.add(box(0.052, 0.006, 0.05, mats.dark, 0, 0.038, -0.16))
+  // 照門（兩顆氚光點）與準星
+  body.add(box(0.032, 0.014, 0.012, mats.dark, 0, 0.064, 0.03))
+  body.add(box(0.0035, 0.0045, 0.004, mats.glass, -0.008, 0.0645, 0.0365))
+  body.add(box(0.0035, 0.0045, 0.004, mats.glass, 0.008, 0.0645, 0.0365))
+  body.add(box(0.006, 0.015, 0.008, mats.dark, 0, 0.063, -0.178))
+  body.add(box(0.0032, 0.0032, 0.0032, mats.glass, 0, 0.069, -0.181))
+  // 槍管襯套與膛口
+  body.add(cyl(0.0135, 0.0135, 0.012, mats.dark, 0, 0.03, -0.195, 12))
+  body.add(cyl(0.008, 0.008, 0.02, mats.dark, 0, 0.03, -0.205, 12))
+  // 下機匣、滑軌與扳機護弓
+  body.add(box(0.044, 0.028, 0.21, mats.poly, 0, 0.002, -0.06))
+  body.add(box(0.03, 0.008, 0.06, mats.dark, 0, -0.014, -0.15))
+  for (let i = 0; i < 3; i += 1) body.add(box(0.032, 0.003, 0.004, mats.dark, 0, -0.018, -0.175 + i * 0.012))
+  body.add(box(0.008, 0.006, 0.058, mats.dark, 0, -0.042, -0.052))
+  body.add(box(0.008, 0.03, 0.006, mats.dark, 0, -0.028, -0.022))
+  body.add(box(0.008, 0.03, 0.006, mats.dark, 0, -0.028, -0.082))
+  body.add(box(0.006, 0.024, 0.008, mats.steel, 0, -0.026, -0.05, -0.25))
+  // 握把：防滑格紋與彈匣底板
+  body.add(box(0.042, 0.125, 0.058, mats.dark, 0, -0.07, 0.028, 0.2))
+  body.add(box(0.048, 0.1, 0.04, mats.tan, 0, -0.072, 0.032, 0.2))
+  for (let i = 0; i < 5; i += 1) {
+    body.add(box(0.044, 0.004, 0.05, mats.dark, 0, -0.028 - i * 0.02, 0.033 + i * 0.004, 0.2))
+  }
+  body.add(box(0.048, 0.012, 0.066, mats.dark, 0, -0.135, 0.043, 0.2))
+  // 擊錘與槍繩環
+  body.add(box(0.012, 0.018, 0.01, mats.steel, 0, 0.04, 0.052, 0.5))
+  body.add(cyl(0.006, 0.006, 0.006, mats.dark, 0, -0.132, 0.014, 8, 0))
+  body.scale.setScalar(0.86)
+  // 雙手握持：主手包住握把，支撐手托住扳機下方。
+  const rh = hand(0.004, -0.076, 0.06, -0.06)
+  g.add(rh)
+  const lh = hand(-0.012, -0.098, 0.052, 0.32)
+  lh.scale.setScalar(0.9)
+  lh.rotation.y = 0.25
+  g.add(lh)
   const muzzle = new THREE.Object3D()
-  muzzle.position.set(0, 0.02, -0.22)
+  muzzle.position.set(0, 0.026, -0.182)
   g.add(muzzle)
-  return { group: g, muzzle, hip: new THREE.Vector3(0.13, -0.12, -0.5), ads: new THREE.Vector3(0, -0.15, -0.46), adsFov: 1 }
+  return { group: g, muzzle, hip: new THREE.Vector3(0.125, -0.108, -0.36), ads: new THREE.Vector3(0, -0.075, -0.4), adsFov: 1 }
 }
 
 function buildRifle(): ViewModel {
@@ -506,6 +555,8 @@ export class Weapons {
   update(dt: number, ctx: Ctx, input: { fire: boolean; firePressed: boolean; ads: boolean; reload: boolean; look: { x: number; y: number } }): void {
     this.vmCamera.aspect = this.camera.aspect
     this.vmCamera.updateProjectionMatrix()
+    const wide = this.camera.aspect > 1.9 ? 0.8 : 1
+    if (Math.abs(this.group.scale.x - 0.34 * wide) > 1e-3) this.group.scale.setScalar(0.34 * wide)
     this.cooldown = Math.max(0, this.cooldown - dt)
     this.switchT = Math.max(0, this.switchT - dt)
     this.throwT = Math.max(0, this.throwT - dt)
