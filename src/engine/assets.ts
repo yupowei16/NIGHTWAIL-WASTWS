@@ -177,6 +177,15 @@ export class Assets {
     // inserting work ahead of GLBs indefinitely. fetchOne still deduplicates by entry state.
     if (entry.state === 'idle') void this.fetchOne(url)
   }
+
+  /** 立即載入任意網址（例如素材庫 GLB），不排在背景串流佇列後面。 */
+  onUrlReady<T>(url: string, cb: (v: T) => void): void {
+    const entry = this.entry(url)
+    const value = this.get<T>(url)
+    if (value !== undefined) { cb(value); return }
+    entry.waiters.push(cb as (value: unknown) => void)
+    if (entry.state === 'idle') void this.fetchOne(url)
+  }
   texture(name: string): THREE.Texture | undefined { return this.get<THREE.Texture>(T(name)) }
   sound(url: string): AudioBuffer | undefined { return this.get<AudioBuffer>(url) }
 }

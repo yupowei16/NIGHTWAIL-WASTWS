@@ -6,6 +6,9 @@ import { rng, clamp, smoothstep } from './noise'
 import * as P from './props'
 import * as X from './propsExtra'
 import type { Fx } from './fx'
+import { assets } from '../engine/assets'
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { HOUSE_PARTS } from '../engine/modelPaths'
 
 export type ShopDef = { id: 'city' | 'lake' | 'desert'; name: string; sub: string; x: number; z: number; accent: string; yaw: number }
 export type Landmark = { id: string; name: string; x: number; z: number; kind: 'shop' | 'boss' | 'special' | 'poi' }
@@ -129,6 +132,7 @@ export class World {
   private readonly defs = defs()
   private readonly placements = new Map<PropKind, Placement[]>()
   private readonly instances: Instance[] = []
+  private readonly vegMeshes = new Map<PropKind, THREE.InstancedMesh[]>()
   private readonly active = new Set<Instance>()
   private readonly shootGrid = new Map<number, Instance[]>()
   private readonly terrainMesh: THREE.Mesh
@@ -242,7 +246,9 @@ export class World {
     this.scatterWild()
     this.buildCity()
     this.buildLandmarks()
+    this.buildCabins()
     this.buildInstances()
+    this.upgradeTrees()
     this.buildGrass()
     this.buildLampLights()
     this.collectLootSpots()
@@ -626,6 +632,55 @@ export class World {
         const gm = mesh.userData.glowMesh as THREE.InstancedMesh | undefined
         if (gm) gm.instanceMatrix.needsUpdate = true
         this.propsGroup.add(mesh)
+        if (kind === 'pine' || kind === 'deadTree') {
+          let arr = this.vegMeshes.get(kind)
+          if (!arr) this.vegMeshes.set(kind, (arr = []))
+          arr.push(mesh)
+        }
+      })
+    }
+  }
+
+  /** 以素材庫的低多邊形樹木 GLB 取代程序化松樹，實例矩陣與碰撞資料保持不變。 */
+  private upgradeTrees(): void {
+    const sources: Partial<Record<PropKind, string>> = {
+      pine: '/models/env/CommonTree_1.glb',
+      deadTree: '/models/env/DeadTree_1.glb',
+    }
+    for (const [kind, url] of Object.entries(sources) as [PropKind, string][]) {
+      assets.onUrlReady<GLTF>(url, gltf => {
+        gltf.scene.updateMatrixWorld(true)
+        const parts: { geo: THREE.BufferGeometry; mat: THREE.Material | THREE.Material[] }[] = []
+        gltf.scene.traverse(o => {
+          const m = o as THREE.Mesh
+          if (!m.isMesh) return
+          // 幾何保持原樣（含 meshopt 量化），只把節點變換烘進副本，讓原點落在樹根。
+          const g = m.geometry.clone()
+          g.applyMatrix4(m.matrixWorld)
+          g.computeBoundingBox()
+          g.translate(0, -(g.boundingBox?.min.y ?? 0), 0)
+          g.computeBoundingBox()
+          g.computeBoundingSphere()
+          parts.push({ geo: g, mat: m.material })
+        })
+        if (!parts.length) return
+        for (const mesh of this.vegMeshes.get(kind) ?? []) {
+          const extras: THREE.InstancedMesh[] = []
+          for (const part of parts) {
+            const im = new THREE.InstancedMesh(part.geo, part.mat, mesh.count)
+            im.castShadow = mesh.castShadow
+            im.receiveShadow = mesh.receiveShadow
+            for (let i = 0; i < mesh.count; i += 1) {
+              mesh.getMatrixAt(i, _m)
+              im.setMatrixAt(i, _m)
+            }
+            im.instanceMatrix.needsUpdate = true
+            this.propsGroup.add(im)
+            extras.push(im)
+          }
+          mesh.visible = false
+          mesh.userData.extras = extras
+        }
       })
     }
   }
@@ -687,6 +742,87 @@ export class World {
     for (const l of this.landmarks) this.lootSpots.push(new THREE.Vector3(l.x + 6, this.terrain.surfaceAt(l.x + 6, l.z + 4), l.z + 4))
   }
 
+  /** 同步主 InstancedMesh 與 GLB 樹木部件（樹幹、樹葉）的實例矩陣。 */
+  private setInstMatrix(inst: Instance, m: THREE.Matrix4): void {
+    inst.mesh.setMatrixAt(inst.index, m)
+    inst.mesh.instanceMatrix.needsUpdate = true
+    const extras = inst.mesh.userData.extras as THREE.InstancedMesh[] | undefined
+    if (!extras) return
+    for (const e of extras) {
+      e.setMatrixAt(inst.index, m)
+      e.instanceMatrix.needsUpdate = true
+    }
+  }
+
+  /**
+   * 以素材庫的房屋模組（2m 牆、窗、門、地板）在出生地與湖畔附近組成 6×6m 小屋。
+   * 碰撞盒先登記，模型載入後再補上視覺，載入期間玩法不受影響。
+   */
+  private buildCabins(): void {
+    const spots: { x: number; z: number; yaw: number }[] = []
+    const tries: [number, number][] = [
+      [POI.spawn.x + 16, POI.spawn.z - 10], [POI.spawn.x - 18, POI.spawn.z + 14],
+      [POI.lake.x + 14, POI.lake.z + 16], [POI.city.x - 20, POI.city.z + 12],
+    ]
+    for (const [tx, tz] of tries) {
+      let best: { x: number; z: number } | null = null
+      for (let i = 0; i < 40 && !best; i += 1) {
+        const a = i * 2.4
+        const r = 6 + i * 0.8
+        const x = tx + Math.cos(a) * r
+        const z = tz + Math.sin(a) * r
+        if (this.terrain.isWater(x, z) || this.terrain.slopeAt(x, z) > 0.18) continue
+        if (!this.colliders.clear(x, z, 4.5)) continue
+        best = { x, z }
+      }
+      if (!best) continue
+      this.colliders.addBox(best.x, best.z, 3.1, 3.1)
+      spots.push({ x: best.x, z: best.z, yaw: Math.random() * Math.PI * 2 })
+    }
+    if (!spots.length) return
+    const loaded = new Map<string, THREE.Object3D>()
+    const parts: [string, string][] = [['wall', HOUSE_PARTS.wall], ['window', HOUSE_PARTS.window], ['door', HOUSE_PARTS.door], ['floor', HOUSE_PARTS.floor]]
+    let ready = 0
+    for (const [key, url] of parts) {
+      assets.onUrlReady<GLTF>(url, gltf => {
+        loaded.set(key, gltf.scene)
+        ready += 1
+        if (ready === parts.length) this.assembleCabins(spots, loaded)
+      })
+    }
+  }
+
+  private assembleCabins(spots: { x: number; z: number; yaw: number }[], parts: Map<string, THREE.Object3D>): void {
+    const roofMat = new THREE.MeshStandardMaterial({ color: '#4a3a2e', roughness: 0.9 })
+    for (const spot of spots) {
+      const g = new THREE.Group()
+      g.position.set(spot.x, this.terrain.surfaceAt(spot.x, spot.z), spot.z)
+      g.rotation.y = spot.yaw
+      const put = (key: string, x: number, y: number, z: number, rotY = 0, mat?: THREE.Material) => {
+        const src = parts.get(key)
+        if (!src) return
+        const c = src.clone(true)
+        c.position.set(x, y, z)
+        c.rotation.y = rotY
+        if (mat) c.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.material = mat })
+        c.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true } })
+        g.add(c)
+      }
+      // 地板 3×3
+      for (const fx of [-2, 0, 2]) for (const fz of [-2, 0, 2]) put('floor', fx, 0, fz)
+      // 前後牆（沿 X 軸），前牆中央是門
+      for (const wx of [-2, 2]) { put('wall', wx, 0, -3); put('wall', wx, 0, 3) }
+      put('window', 0, 0, -3)
+      put('door', 0, 0, -3)
+      put('wall', 0, 0, 3)
+      // 左右牆（旋轉 90 度）
+      for (const wz of [-2, 0, 2]) { put('wall', -3, 0, wz, Math.PI / 2); put('wall', 3, 0, wz, Math.PI / 2) }
+      // 平頂：地板模組當屋頂板，染成深色
+      for (const fx of [-2, 0, 2]) for (const fz of [-2, 0, 2]) put('floor', fx, 2.62, fz, 0, roofMat)
+      this.buildingsGroup.add(g)
+    }
+  }
+
   // ─── 每幀更新 ─────────────────────────────────────────────────────────────
 
   update(dt: number, camera: THREE.Vector3): void {
@@ -707,8 +843,7 @@ export class World {
       _e.set(inst.ang.x * inst.age, inst.ang.y * inst.age, inst.ang.z * inst.age)
       inst.quat.setFromEuler(_e)
       _m.compose(inst.pos, inst.quat, _v.setScalar(inst.scale))
-      inst.mesh.setMatrixAt(inst.index, _m)
-      inst.mesh.instanceMatrix.needsUpdate = true
+      this.setInstMatrix(inst, _m)
       if (inst.age > 9) {
         this.active.delete(inst)
         inst.vel.set(0, 0, 0)
@@ -759,8 +894,7 @@ export class World {
   private kill(inst: Instance): void {
     inst.state = 2
     _m.makeScale(0, 0, 0)
-    inst.mesh.setMatrixAt(inst.index, _m)
-    inst.mesh.instanceMatrix.needsUpdate = true
+    this.setInstMatrix(inst, _m)
     this.active.delete(inst)
   }
 

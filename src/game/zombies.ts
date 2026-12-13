@@ -7,16 +7,12 @@ import type { Player } from './player'
 import type { EnemyHit, EnemyRef } from './weapons'
 import { clamp } from './noise'
 import { assets } from '../engine/assets'
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { mergeZombieMeshes, ZombieAnimator } from './zombieModel'
+import { ZOMBIE_CAST } from '../engine/modelPaths'
 
 type Part = { pivot: THREE.Group; mesh: THREE.Mesh }
 type ZombieParts = { torso: THREE.Mesh; head: THREE.Group; armL: Part; armR: Part; legL: Part; legR: Part }
-
-const MODEL_FOR_KIND: Record<ZombieKind, string> = {
-  walker: 'zombie-office-worker',
-  runner: 'zombie-woman-character',
-  brute: 'realistic-zombie-man',
-  bloater: 'zombie-office-worker',
-}
 
 export type Zombie = {
   id: number
@@ -48,6 +44,8 @@ export type Zombie = {
   hitBodyY: number
   lastRoar: number
   wanderPause?: boolean
+  /** 骨架動畫控制器（有載入高細節模型時才有）。 */
+  anim?: ZombieAnimator
 }
 
 type Callbacks = {
@@ -81,13 +79,14 @@ function buildBody(def: ZombieDef, source?: THREE.Object3D): { root: THREE.Group
   if (source) {
     const root = new THREE.Group()
     const body = new THREE.Group()
-    body.add(source.clone(true))
+    // 骨架模型必須用 SkeletonUtils 複製，否則所有個體會共用同一副骨頭而凍結。
+    body.add(cloneSkinned(source))
     root.add(body)
     body.updateMatrixWorld(true)
     const bounds = new THREE.Box3().setFromObject(body)
     const size = bounds.getSize(new THREE.Vector3())
     const center = bounds.getCenter(new THREE.Vector3())
-    const fit = 1.8 / Math.max(0.01, size.y)
+    const fit = 1.83 / Math.max(0.01, size.y)
     body.scale.setScalar(fit)
     body.position.set(-center.x * fit, -bounds.min.y * fit, -center.z * fit)
     root.scale.setScalar(def.scale)
@@ -202,7 +201,7 @@ export class Zombies {
   private spawnT = 0
   private zoneT = 0
   private fireZones: FireZone[] = []
-  private readonly modelScenes = new Map<string, THREE.Object3D>()
+  private detailed?: { scene: THREE.Object3D; clips: THREE.AnimationClip[] }
   private callbacks: Callbacks
   /** 夜晚強度 0..1（由遊戲依時間與事件調整）。 */
   night = 1
@@ -211,26 +210,35 @@ export class Zombies {
     void player
     this.callbacks = callbacks
     world.scene.add(this.group)
-    for (const name of new Set(Object.values(MODEL_FOR_KIND))) {
-      assets.onGltf(name, gltf => {
-        this.modelScenes.set(name, gltf.scene)
-        for (const zombie of this.list) {
-          if (MODEL_FOR_KIND[zombie.kind] === name && zombie.parts) this.installModel(zombie, gltf.scene)
-        }
+    // 高細節骨架殭屍：載入後把現有的程序化替身逐一換成可動畫的模型。
+    assets.onReady<import('three/examples/jsm/loaders/GLTFLoader.js').GLTF>(ZOMBIE_CAST, gltf => {
+      const scene = mergeZombieMeshes(gltf.scene)
+      scene.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return
+        o.castShadow = true
+        o.receiveShadow = true
+        o.frustumCulled = false
       })
-    }
+      this.detailed = { scene, clips: gltf.animations }
+      for (const zombie of this.list) if (zombie.state !== 'dead' && !zombie.anim) this.installModel(zombie)
+    })
   }
 
-  private installModel(zombie: Zombie, source: THREE.Object3D): void {
-    const built = buildBody(zombie.def, source)
+  private installModel(zombie: Zombie): void {
+    if (!this.detailed) return
+    const built = buildBody(zombie.def, this.detailed.scene)
     built.root.position.copy(zombie.root.position)
     built.root.rotation.copy(zombie.root.rotation)
     this.group.remove(zombie.root)
     this.group.add(built.root)
     for (const material of zombie.mats) material.dispose()
+    zombie.anim?.dispose()
     zombie.root = built.root
     zombie.mats = built.mats
     zombie.parts = built.parts
+    const animator = new ZombieAnimator(built.root, this.detailed.clips)
+    animator.play('Idle')
+    zombie.anim = animator
   }
 
   get aliveCount(): number {
@@ -241,7 +249,7 @@ export class Zombies {
 
   spawnAt(x: number, z: number, kind: ZombieKind): Zombie {
     const def = ZOMBIES[kind]
-    const built = buildBody(def, this.modelScenes.get(MODEL_FOR_KIND[kind]))
+    const built = buildBody(def, this.detailed?.scene)
     const y = this.world.terrain.surfaceAt(x, z)
     built.root.position.set(x, y, z)
     this.group.add(built.root)
@@ -252,6 +260,11 @@ export class Zombies {
       attackT: 0, stagger: 0, flash: 0, burning: 0, aggro: 0, deadT: 0, seed: Math.random() * 100,
       radius: 0.38 * def.scale, height: 1.9 * def.scale, home: new THREE.Vector3(x, y, z),
       target: new THREE.Vector3(x, y, z), hitHeadY: 1.66 * def.scale, hitBodyY: 1.1 * def.scale, lastRoar: 0, wanderPause: false,
+    }
+    if (this.detailed) {
+      const animator = new ZombieAnimator(built.root, this.detailed.clips)
+      animator.play('Idle')
+      zb.anim = animator
     }
     built.root.rotation.y = zb.yaw
     this.list.push(zb)
@@ -288,6 +301,8 @@ export class Zombies {
     this.list = this.list.filter(z => {
       if (z.state === 'dead' && z.deadT > 7) {
         this.group.remove(z.root)
+        z.anim?.dispose()
+        for (const material of z.mats) material.dispose()
         this.byId.delete(z.id)
         return false
       }
@@ -297,6 +312,8 @@ export class Zombies {
     for (const z of this.list) {
       if (z.state !== 'dead' && z.pos.distanceToSquared(playerPos) > 190 * 190) {
         this.group.remove(z.root)
+        z.anim?.dispose()
+        for (const material of z.mats) material.dispose()
         this.byId.delete(z.id)
         z.state = 'dead'
         z.deadT = 99
@@ -320,6 +337,10 @@ export class Zombies {
   private updateZombie(z: Zombie, dt: number, playerPos: THREE.Vector3): void {
     if (z.state === 'dead') {
       z.deadT += dt
+      if (z.anim) {
+        z.anim.play('Idle', 0.4)
+        z.anim.update(dt * Math.min(1, z.deadT * 3))
+      }
       z.root.rotation.x = Math.min(Math.PI / 2, z.root.rotation.x + dt * 3.2)
       if (z.deadT > 4) z.root.position.y -= dt * 0.35
       return
@@ -468,6 +489,22 @@ export class Zombies {
   private animate(z: Zombie, dt: number, speed: number): void {
     const def = z.def
     const moving = speed > 0.05
+    if (z.anim) {
+      // 骨架動畫：待機、慢走、奔跑與揮擊，依實際移動速度調整播放速率。
+      if (z.state === 'attack') {
+        if (z.attackT > 0.3) z.anim.restart('Attack', 0.12)
+        else z.anim.play('Attack', 0.1)
+      } else if (z.state === 'stagger') {
+        z.anim.play('Idle', 0.12)
+      } else if (moving) {
+        const run = speed > def.speed * 0.7
+        z.anim.play(run ? 'Run' : 'Walk', 0.2, run ? clamp(speed / def.speed, 0.7, 1.4) : clamp(speed / 1.4, 0.6, 1.5))
+      } else {
+        z.anim.play('Idle', 0.3)
+      }
+      z.anim.update(dt)
+      return
+    }
     z.phase += dt * (moving ? 4 + speed * 1.5 : 1.2)
     const s = Math.sin(z.phase)
     const amp = moving ? clamp(speed / 3, 0.25, 1) : 0.08
@@ -618,7 +655,11 @@ export class Zombies {
   }
 
   clear(): void {
-    for (const z of this.list) this.group.remove(z.root)
+    for (const z of this.list) {
+      this.group.remove(z.root)
+      z.anim?.dispose()
+      for (const material of z.mats) material.dispose()
+    }
     this.list = []
     this.byId.clear()
     this.fireZones = []

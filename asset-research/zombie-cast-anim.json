@@ -1,0 +1,131 @@
+{
+  "schema": 3,
+  "character_id": "zombie",
+  "fps": 24,
+  "clips": {
+    "Attack": {
+      "action": "Attack",
+      "fps": 24,
+      "start_frame": 0,
+      "end_frame": 60,
+      "duration_seconds": 2.5,
+      "loop": false,
+      "in_place": true,
+      "hit_time_seconds": 1.0833333333333333,
+      "recovery_seconds": 1.0833333333333333,
+      "style": "Delayed asymmetrical double grasp; heavy shoulders and dragging wrists; loaded hip preparation and settling",
+      "phases": {
+        "anticipation": [
+          0,
+          0.35
+        ],
+        "strike": [
+          0.35,
+          0.43333333333333335
+        ],
+        "followthrough": [
+          0.43333333333333335,
+          0.5666666666666667
+        ],
+        "recovery": [
+          0.5666666666666667,
+          1.0
+        ]
+      },
+      "slot": "OBzombie — FK rig",
+      "max_ankle_target_overreach_m": 0.0,
+      "max_hand_target_overreach_m": 0.0,
+      "performance_version": "castle-br-informed-locomotion-1",
+      "motion_study_sha256": "862dcd113783f93cd22362cc99e9c1ed6b50e8697d01642cfe702332e96eb148",
+      "reach_m": 0.7716639637947083,
+      "reach_measurement": "Farthest hand/distal-finger bone tip forward from actor origin at contact; gameplay may conservatively include target radius."
+    },
+    "Idle": {
+      "action": "Idle",
+      "duplicate_endpoint": true,
+      "duration_seconds": 4.0,
+      "end_frame": 96,
+      "fps": 24,
+      "in_place": true,
+      "loop": true,
+      "max_ankle_target_overreach_m": 0.0,
+      "slot": "OBzombie — FK rig",
+      "start_frame": 0
+    },
+    "Walk": {
+      "action": "Walk",
+      "fps": 24,
+      "start_frame": 0,
+      "end_frame": 38,
+      "duration_seconds": 1.5833333333333333,
+      "loop": true,
+      "duplicate_endpoint": true,
+      "in_place": true,
+      "speed_m_s": 0.65,
+      "stride_m": 1.0291666666666666,
+      "left_phase": 0.0,
+      "right_phase": 0.5,
+      "stance_fraction": 0.66,
+      "style": "Heavy uneven shoulders; guarded shambling jog",
+      "phase_anchor": "left_touchdown",
+      "root_motion": false,
+      "clearance_m": 0.02928,
+      "slot": "OBzombie — FK rig",
+      "max_ankle_target_overreach_m": 0.0,
+      "max_hand_target_overreach_m": 0.0,
+      "performance_version": "castle-br-informed-locomotion-1",
+      "motion_study_sha256": "862dcd113783f93cd22362cc99e9c1ed6b50e8697d01642cfe702332e96eb148",
+      "calibration": "Virtual travel speed times duration equals stride; fixed in-place playback alone cannot prove planting."
+    },
+    "Run": {
+      "action": "Run",
+      "fps": 24,
+      "start_frame": 0,
+      "end_frame": 21,
+      "duration_seconds": 0.875,
+      "loop": true,
+      "duplicate_endpoint": true,
+      "in_place": true,
+      "speed_m_s": 2.0,
+      "stride_m": 1.75,
+      "left_phase": 0.0,
+      "right_phase": 0.5,
+      "stance_fraction": 0.42,
+      "style": "Heavy uneven shoulders; guarded shambling jog",
+      "phase_anchor": "left_touchdown",
+      "root_motion": false,
+      "clearance_m": 0.11895000000000001,
+      "slot": "OBzombie — FK rig",
+      "max_ankle_target_overreach_m": 0.0,
+      "max_hand_target_overreach_m": 0.0,
+      "performance_version": "castle-br-informed-locomotion-1",
+      "motion_study_sha256": "862dcd113783f93cd22362cc99e9c1ed6b50e8697d01642cfe702332e96eb148",
+      "calibration": "Virtual travel speed times duration equals stride; fixed in-place playback alone cannot prove planting."
+    }
+  },
+  "locomotion": {
+    "phase_anchor": "left_touchdown",
+    "root_motion": false,
+    "walk_run_blend_start_m_s": 0.6825000000000001,
+    "walk_run_blend_end_m_s": 1.8
+  },
+  "glb_sha256": "b70abb9f88d574a5f3b67d4794c8baee6ba84942fa453daedf4df7fdc0566784",
+  "blend_sha256": "8970583e80e8667c0c57fc52a14f0de54ea568fe26c549e621331583f8c05851",
+  "blender_source_forward": [
+    0,
+    -1,
+    0
+  ],
+  "gltf_forward": [
+    0,
+    0,
+    1
+  ],
+  "presentation_forward": [
+    0,
+    0,
+    -1
+  ],
+  "motion_study_sha256": "862dcd113783f93cd22362cc99e9c1ed6b50e8697d01642cfe702332e96eb148",
+  "scope": "Calibrated in-place Walk/Run and loaded family Attack; runtime owns world displacement. Idle and gargoyle flight Action curves protected."
+}

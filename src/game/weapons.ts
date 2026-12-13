@@ -6,6 +6,9 @@ import type { Fx } from './fx'
 import type { World } from './world'
 import type { Audio } from '../engine/audio'
 import { clamp } from './noise'
+import { assets } from '../engine/assets'
+import { WEAPON_MODELS } from '../engine/modelPaths'
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 /** 由殭屍／Boss 系統實作，讓武器不必直接依賴敵人模組。 */
 export type EnemyRef = { id: number; type?: 'zombie' | 'boss' }
@@ -77,6 +80,7 @@ function hand(x: number, y: number, z: number, rz = 0): THREE.Group {
   g.add(cyl(0.036, 0.05, 0.26, mats.poly, 0.016, -0.048, 0.26, 12))
   g.position.set(x, y, z)
   g.rotation.z = rz
+  g.userData.proceduralHands = true
   return g
 }
 
@@ -85,6 +89,7 @@ export type ViewModel = { group: THREE.Group; muzzle: THREE.Object3D; hip: THREE
 function buildPistol(): ViewModel {
   const g = new THREE.Group()
   const body = new THREE.Group()
+  body.userData.proceduralBody = true
   g.add(body)
   // 套筒：上緣帶斜切、前後準星與後方止滑刻紋
   body.add(box(0.05, 0.05, 0.235, mats.steel, 0, 0.03, -0.075))
@@ -136,24 +141,27 @@ function buildPistol(): ViewModel {
 
 function buildRifle(): ViewModel {
   const g = new THREE.Group()
-  g.add(box(0.06, 0.075, 0.3, mats.dark, 0, 0, 0))
-  g.add(box(0.062, 0.06, 0.34, mats.poly, 0, -0.005, -0.32))
-  for (let i = 0; i < 5; i += 1) g.add(box(0.066, 0.012, 0.03, mats.dark, 0, 0.02, -0.2 - i * 0.06))
-  g.add(cyl(0.012, 0.012, 0.34, mats.steel, 0, 0.012, -0.62, 10))
-  g.add(cyl(0.02, 0.02, 0.07, mats.dark, 0, 0.012, -0.8, 8))
-  g.add(box(0.04, 0.03, 0.22, mats.poly, 0, -0.005, 0.24))
-  g.add(box(0.05, 0.1, 0.07, mats.poly, 0, -0.075, 0.31, -0.2))
+  const body = new THREE.Group()
+  body.userData.proceduralBody = true
+  g.add(body)
+  body.add(box(0.06, 0.075, 0.3, mats.dark, 0, 0, 0))
+  body.add(box(0.062, 0.06, 0.34, mats.poly, 0, -0.005, -0.32))
+  for (let i = 0; i < 5; i += 1) body.add(box(0.066, 0.012, 0.03, mats.dark, 0, 0.02, -0.2 - i * 0.06))
+  body.add(cyl(0.012, 0.012, 0.34, mats.steel, 0, 0.012, -0.62, 10))
+  body.add(cyl(0.02, 0.02, 0.07, mats.dark, 0, 0.012, -0.8, 8))
+  body.add(box(0.04, 0.03, 0.22, mats.poly, 0, -0.005, 0.24))
+  body.add(box(0.05, 0.1, 0.07, mats.poly, 0, -0.075, 0.31, -0.2))
   // 弧形彈匣
-  g.add(box(0.045, 0.15, 0.07, mats.dark, 0, -0.1, -0.09, 0.18))
-  g.add(box(0.042, 0.06, 0.06, mats.dark, 0, -0.18, -0.06, 0.35))
+  body.add(box(0.045, 0.15, 0.07, mats.dark, 0, -0.1, -0.09, 0.18))
+  body.add(box(0.042, 0.06, 0.06, mats.dark, 0, -0.18, -0.06, 0.35))
   // 握把與扳機護弓
-  g.add(box(0.04, 0.11, 0.05, mats.poly, 0, -0.09, 0.09, 0.2))
-  g.add(box(0.045, 0.012, 0.07, mats.dark, 0, -0.06, 0.02))
+  body.add(box(0.04, 0.11, 0.05, mats.poly, 0, -0.09, 0.09, 0.2))
+  body.add(box(0.045, 0.012, 0.07, mats.dark, 0, -0.06, 0.02))
   // 光學瞄具
-  g.add(box(0.03, 0.022, 0.09, mats.dark, 0, 0.05, -0.05))
-  g.add(cyl(0.026, 0.026, 0.1, mats.dark, 0, 0.075, -0.05, 12))
-  g.add(cyl(0.022, 0.022, 0.004, mats.glass, 0, 0.075, -0.101, 12))
-  g.add(box(0.012, 0.03, 0.02, mats.dark, 0, 0.045, 0.08))
+  body.add(box(0.03, 0.022, 0.09, mats.dark, 0, 0.05, -0.05))
+  body.add(cyl(0.026, 0.026, 0.1, mats.dark, 0, 0.075, -0.05, 12))
+  body.add(cyl(0.022, 0.022, 0.004, mats.glass, 0, 0.075, -0.101, 12))
+  body.add(box(0.012, 0.03, 0.02, mats.dark, 0, 0.045, 0.08))
   g.add(hand(0, -0.09, 0.1, -0.12))
   const muzzle = new THREE.Object3D()
   muzzle.position.set(0, 0.012, -0.84)
@@ -163,15 +171,18 @@ function buildRifle(): ViewModel {
 
 function buildShotgun(): ViewModel {
   const g = new THREE.Group()
-  g.add(box(0.06, 0.08, 0.26, mats.dark, 0, 0, 0))
-  g.add(box(0.05, 0.05, 0.26, mats.wood, 0, -0.02, 0.26))
-  g.add(box(0.06, 0.11, 0.05, mats.wood, 0, -0.07, 0.4, -0.15))
-  g.add(cyl(0.017, 0.017, 0.62, mats.steel, 0, 0.02, -0.42, 10))
-  g.add(cyl(0.014, 0.014, 0.5, mats.steel, 0, -0.028, -0.36, 8))
-  g.add(box(0.06, 0.055, 0.2, mats.wood, 0, -0.03, -0.28))
-  for (let i = 0; i < 6; i += 1) g.add(box(0.062, 0.056, 0.008, mats.dark, 0, -0.03, -0.36 + i * 0.032))
-  g.add(box(0.05, 0.04, 0.06, mats.poly, 0, -0.06, 0.08, 0.2))
-  g.add(box(0.012, 0.016, 0.014, mats.brass, 0, 0.065, -0.68))
+  const body = new THREE.Group()
+  body.userData.proceduralBody = true
+  g.add(body)
+  body.add(box(0.06, 0.08, 0.26, mats.dark, 0, 0, 0))
+  body.add(box(0.05, 0.05, 0.26, mats.wood, 0, -0.02, 0.26))
+  body.add(box(0.06, 0.11, 0.05, mats.wood, 0, -0.07, 0.4, -0.15))
+  body.add(cyl(0.017, 0.017, 0.62, mats.steel, 0, 0.02, -0.42, 10))
+  body.add(cyl(0.014, 0.014, 0.5, mats.steel, 0, -0.028, -0.36, 8))
+  body.add(box(0.06, 0.055, 0.2, mats.wood, 0, -0.03, -0.28))
+  for (let i = 0; i < 6; i += 1) body.add(box(0.062, 0.056, 0.008, mats.dark, 0, -0.03, -0.36 + i * 0.032))
+  body.add(box(0.05, 0.04, 0.06, mats.poly, 0, -0.06, 0.08, 0.2))
+  body.add(box(0.012, 0.016, 0.014, mats.brass, 0, 0.065, -0.68))
   g.add(hand(0, -0.07, 0.1, -0.1))
   const muzzle = new THREE.Object3D()
   muzzle.position.set(0, 0.02, -0.74)
@@ -303,6 +314,46 @@ const BUILDERS: Record<WeaponId, () => ViewModel> = {
   pistol: buildPistol, rifle: buildRifle, shotgun: buildShotgun, sniper: buildSniper, machete: buildMachete,
   rpg: buildRpg, minigun: buildMinigun,
   grenade: () => buildThrowable('grenade'), molotov: () => buildThrowable('molotov'), nuke: () => buildThrowable('nuke'),
+}
+
+/**
+ * 由素材庫匯入的寫實槍械 GLB（真實尺寸、槍口朝 +Z）。載入後取代程序化槍身，
+ * 保留手部、槍口閃光與後座力動畫。y 為模型底部對齊握把的高度。
+ */
+const GLB_VIEWS: Partial<Record<WeaponId, { url: string; rear: number; hip: THREE.Vector3; ads: THREE.Vector3 }>> = {
+  pistol: { url: WEAPON_MODELS.pistol, rear: 0, hip: new THREE.Vector3(0.11, -0.07, -0.52), ads: new THREE.Vector3(0, -0.02, -0.48) },
+  rifle: { url: WEAPON_MODELS.rifle, rear: 0.2, hip: new THREE.Vector3(0.17, -0.08, -0.62), ads: new THREE.Vector3(0, -0.02, -0.58) },
+  shotgun: { url: WEAPON_MODELS.shotgun, rear: 0.2, hip: new THREE.Vector3(0.17, -0.08, -0.6), ads: new THREE.Vector3(0, -0.02, -0.56) },
+}
+
+function upgradeViewModel(id: WeaponId, v: ViewModel): void {
+  const cfg = GLB_VIEWS[id]
+  if (!cfg) return
+  assets.onUrlReady<GLTF>(cfg.url, gltf => {
+    const model = gltf.scene
+    model.rotation.y = Math.PI
+    model.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(model)
+    // 槍托（+Z 端）退到群組原點前 rear，槍口朝 -Z；頂部略低於視線。
+    model.position.z += cfg.rear - box.max.z
+    model.position.y += -0.02 - box.max.y
+    model.traverse(o => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      m.frustumCulled = false
+      m.renderOrder = 5
+      m.castShadow = false
+      m.receiveShadow = false
+    })
+    for (const child of v.group.children) {
+      if (child.userData.proceduralBody || child.userData.proceduralHands) child.visible = false
+    }
+    v.group.add(model)
+    v.group.userData.glbModel = model
+    v.hip.copy(cfg.hip)
+    v.ads.copy(cfg.ads)
+    v.muzzle.position.set(0, model.position.y + (box.max.y - box.min.y) * 0.62, model.position.z + box.min.z)
+  })
 }
 
 type Projectile = {
@@ -498,6 +549,7 @@ export class Weapons {
       })
       this.group.add(v.group)
       this.views.set(id, v)
+      upgradeViewModel(id, v)
     }
     return v
   }

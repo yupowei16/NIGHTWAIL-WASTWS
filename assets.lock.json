@@ -16,12 +16,110 @@
   },
   "bundles": {},
   "assets": {
+    "assets/models/house/paranormal-investigation-house-exterior-corner-4531fc47.glb": {
+      "path": "/manus-storage/public/game/sha256/35b6e60be907d86c002bce75374aad9ed3dd1c5aa501dd0ccecc75fb2a829f44.glb",
+      "sha256": "sha256:35b6e60be907d86c002bce75374aad9ed3dd1c5aa501dd0ccecc75fb2a829f44",
+      "size": 192316,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/house/paranormal-investigation-house-exterior-door-f3d2b73c.glb": {
+      "path": "/manus-storage/public/game/sha256/f92aa0218a889a2531873d186fac1612346903f76652a049cf87ba15d0b77b63.glb",
+      "sha256": "sha256:f92aa0218a889a2531873d186fac1612346903f76652a049cf87ba15d0b77b63",
+      "size": 275104,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/house/paranormal-investigation-house-exterior-wall-9fbb1856.glb": {
+      "path": "/manus-storage/public/game/sha256/a8143dd11adbfa7d0c5dd719e55364f5346d3691584684bed4691d414b490253.glb",
+      "sha256": "sha256:a8143dd11adbfa7d0c5dd719e55364f5346d3691584684bed4691d414b490253",
+      "size": 97612,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/house/paranormal-investigation-house-exterior-window-cb507aa6.glb": {
+      "path": "/manus-storage/public/game/sha256/86a22ee66c8a69798cdeef5f57dd645b849c0da9212780c246abdf4102562119.glb",
+      "sha256": "sha256:86a22ee66c8a69798cdeef5f57dd645b849c0da9212780c246abdf4102562119",
+      "size": 243336,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/house/paranormal-investigation-house-gable-end-fe897046.glb": {
+      "path": "/manus-storage/public/game/sha256/190c86df9c04328b977354365eef4a905cf1ad446d5705417cfd7f1fe3446df4.glb",
+      "sha256": "sha256:190c86df9c04328b977354365eef4a905cf1ad446d5705417cfd7f1fe3446df4",
+      "size": 36412,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/house/paranormal-investigation-house-porch-64c70555.glb": {
+      "path": "/manus-storage/public/game/sha256/7b19c3e1727c0c88d25664a798aa2047760f16ce7da4e66a16e5e47446d0a4f2.glb",
+      "sha256": "sha256:7b19c3e1727c0c88d25664a798aa2047760f16ce7da4e66a16e5e47446d0a4f2",
+      "size": 282508,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/house/paranormal-investigation-house-roof-ridge-d252357d.glb": {
+      "path": "/manus-storage/public/game/sha256/9075945c440d4347136de3824895e195ec98b568f1bb5fb67cf1c2e3efa621e4.glb",
+      "sha256": "sha256:9075945c440d4347136de3824895e195ec98b568f1bb5fb67cf1c2e3efa621e4",
+      "size": 38840,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/house/paranormal-investigation-house-roof-slope-6fcaba93.glb": {
+      "path": "/manus-storage/public/game/sha256/2d9e78853a59c9e5851da2fc9a96f8deb26afbf68ebb6d8ba422087fcafa70a0.glb",
+      "sha256": "sha256:2d9e78853a59c9e5851da2fc9a96f8deb26afbf68ebb6d8ba422087fcafa70a0",
+      "size": 279660,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/house/paranormal-investigation-house-wood-floor-be8cf02a.glb": {
+      "path": "/manus-storage/public/game/sha256/60e87e9b512606f93214aad0bf732a18116270695cec9c5a8e1643571391a60a.glb",
+      "sha256": "sha256:60e87e9b512606f93214aad0bf732a18116270695cec9c5a8e1643571391a60a",
+      "size": 65236,
+      "assetType": "model",
+      "groupId": "models"
+    },
     "assets/models/realistic-zombie-man.glb": {
       "path": "/manus-storage/public/game/sha256/da2eb3a3e2a638c599d9590af011282756ff2a9b96338a4de9b246e589f5a676.glb",
       "sha256": "sha256:da2eb3a3e2a638c599d9590af011282756ff2a9b96338a4de9b246e589f5a676",
       "size": 1518340,
       "assetType": "model",
       "groupId": "zombie-enemies"
+    },
+    "assets/models/weapons/fps-weapon-set-and-firing-range-battle-rifle-5ba2a611.glb": {
+      "path": "/manus-storage/public/game/sha256/d653589d1d772766dfa42a5062149dc56f5d5c388f4ce0668dbda336ce2f8726.glb",
+      "sha256": "sha256:d653589d1d772766dfa42a5062149dc56f5d5c388f4ce0668dbda336ce2f8726",
+      "size": 550236,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/weapons/fps-weapon-set-and-firing-range-pump-shotgun-2eb64e5c.glb": {
+      "path": "/manus-storage/public/game/sha256/2623235958ecbc37c925e89037aef4fa8ce528e4fa74dd6ece703559a24f91b0.glb",
+      "sha256": "sha256:2623235958ecbc37c925e89037aef4fa8ce528e4fa74dd6ece703559a24f91b0",
+      "size": 490600,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/weapons/fps-weapon-set-and-firing-range-revolver-ac72e5a4.glb": {
+      "path": "/manus-storage/public/game/sha256/8577b1c45d0eabf484345e17a633003e2062d17a4f0f1b99857f09b3ba51fefa.glb",
+      "sha256": "sha256:8577b1c45d0eabf484345e17a633003e2062d17a4f0f1b99857f09b3ba51fefa",
+      "size": 414660,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/weapons/fps-weapon-set-and-firing-range-service-pistol-e6a0f894.glb": {
+      "path": "/manus-storage/public/game/sha256/fd36a48747b99c15382e0f7615f54e51c7c5bfe388446054a1c4154c7f3d6b36.glb",
+      "sha256": "sha256:fd36a48747b99c15382e0f7615f54e51c7c5bfe388446054a1c4154c7f3d6b36",
+      "size": 487132,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/weapons/fps-weapon-set-and-firing-range-smg-e216f9a5.glb": {
+      "path": "/manus-storage/public/game/sha256/648f6bef7553bc0d4c56c3d65fd39a1f466754ae7161530e923e700b1c579990.glb",
+      "sha256": "sha256:648f6bef7553bc0d4c56c3d65fd39a1f466754ae7161530e923e700b1c579990",
+      "size": 550152,
+      "assetType": "model",
+      "groupId": "models"
     },
     "assets/models/zombie-office-worker.glb": {
       "path": "/manus-storage/public/game/sha256/0cf8dc622e4e3f124fac0051536618b84fb0a158ecd258cf5e40b1dabc2d7d30.glb",
@@ -36,6 +134,13 @@
       "size": 1933484,
       "assetType": "model",
       "groupId": "zombie-enemies"
+    },
+    "assets/models/zombies/zombie.glb": {
+      "path": "/manus-storage/public/game/sha256/b2c01bb919bfcae1fa7a07c8feafab17e9b8f7336531f74c8f157ceec612731a.glb",
+      "sha256": "sha256:b2c01bb919bfcae1fa7a07c8feafab17e9b8f7336531f74c8f157ceec612731a",
+      "size": 4793508,
+      "assetType": "model",
+      "groupId": "models"
     },
     "assets/share/favicon.png": {
       "path": "/manus-storage/public/game/sha256/b97882d3a4fd4b73f33c755b37de460dfe831ef045cc252c63fb3d947d1c8506.png",

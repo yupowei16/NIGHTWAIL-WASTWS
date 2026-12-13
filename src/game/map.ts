@@ -5,6 +5,11 @@ import type { Landmark } from './world'
 const SIZE = 256
 const GRID = 128
 
+/** 玩家地圖箭頭的旋轉：北向上底圖下，yaw=0 朝北（世界 -Z）。 */
+export function mapArrowRotation(yaw: number): number {
+  return -yaw
+}
+
 /** 世界地圖：預先烘焙地形色圖、探索迷霧、小地圖與大地圖繪製。 */
 export class GameMap {
   readonly base: HTMLCanvasElement
@@ -156,7 +161,7 @@ export class GameMap {
     // 玩家箭頭
     ctx.save()
     ctx.translate(size / 2, size / 2)
-    ctx.rotate(Math.PI - yaw)
+    ctx.rotate(mapArrowRotation(yaw))
     ctx.fillStyle = '#e8f4ff'
     ctx.beginPath()
     ctx.moveTo(0, -8)
@@ -231,7 +236,7 @@ export class GameMap {
     const y = pz * scale + oy
     ctx.save()
     ctx.translate(x, y)
-    ctx.rotate(Math.PI - yaw)
+    ctx.rotate(mapArrowRotation(yaw))
     ctx.fillStyle = '#ffffff'
     ctx.beginPath()
     ctx.moveTo(0, -10)

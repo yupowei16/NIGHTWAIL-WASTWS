@@ -48,6 +48,7 @@
     "/audio/sfx/mine.mp3"
   ],
   "coast": [
+    "/manus-storage/public/game/sha256/b2c01bb919bfcae1fa7a07c8feafab17e9b8f7336531f74c8f157ceec612731a.glb",
     "/models/mudsnapper.glb",
     "/audio/layers/explore_perc.mp3",
     "/audio/amb/jungle.mp3",

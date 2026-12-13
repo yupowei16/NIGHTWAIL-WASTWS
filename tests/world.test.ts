@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BOSS_ARENA, CITY, POI, REGION_NAMES, Terrain, WORLD } from '../src/game/terrain'
 import { AMMO_CAP, AMMO_ORDER, AMMO_PRICE, BOSS, ITEMS, WEAPONS, WEAPON_ORDER, ZOMBIES } from '../src/game/data'
+import { mapArrowRotation } from '../src/game/map'
 
 const t = new Terrain()
 
@@ -43,6 +44,28 @@ describe('地形高度場', () => {
 
   it('每個群系都有中文名稱', () => {
     for (const name of Object.values(REGION_NAMES)) expect(name.length).toBeGreaterThan(0)
+  })
+})
+
+describe('地圖玩家箭頭方向', () => {
+  const arrowVector = (yaw: number): [number, number] => {
+    const angle = mapArrowRotation(yaw)
+    return [Math.sin(angle), -Math.cos(angle)]
+  }
+
+  it('yaw=0 朝北（世界 -Z），地圖箭頭朝上', () => {
+    expect(arrowVector(0)[0]).toBeCloseTo(0)
+    expect(arrowVector(0)[1]).toBeCloseTo(-1)
+  })
+
+  it('yaw=π/2 朝西，地圖箭頭朝左', () => {
+    expect(arrowVector(Math.PI / 2)[0]).toBeCloseTo(-1)
+    expect(arrowVector(Math.PI / 2)[1]).toBeCloseTo(0)
+  })
+
+  it('yaw=−π/2 朝東，地圖箭頭朝右', () => {
+    expect(arrowVector(-Math.PI / 2)[0]).toBeCloseTo(1)
+    expect(arrowVector(-Math.PI / 2)[1]).toBeCloseTo(0)
   })
 })
 
