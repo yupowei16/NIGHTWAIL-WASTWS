@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import MANIFEST_JSON from './manifest.json'
+import { assetUrl } from './modelPaths'
 
 /**
  * Staged asset streaming.
@@ -16,18 +17,20 @@ import MANIFEST_JSON from './manifest.json'
 export type Stage = 'boot' | 'coast' | 'highlands' | 'caldera'
 
 const ZOMBIE_MODELS: Record<string, string> = {
-  'realistic-zombie-man': '/manus-storage/public/game/sha256/da2eb3a3e2a638c599d9590af011282756ff2a9b96338a4de9b246e589f5a676.glb',
-  'zombie-office-worker': '/manus-storage/public/game/sha256/0cf8dc622e4e3f124fac0051536618b84fb0a158ecd258cf5e40b1dabc2d7d30.glb',
-  'zombie-woman-character': '/manus-storage/public/game/sha256/68e2f789c4409a034d0db0fa528bd9eadd274b66e786757171c0d9ccdf02e14e.glb',
+  'realistic-zombie-man': assetUrl('/manus-storage/public/game/sha256/da2eb3a3e2a638c599d9590af011282756ff2a9b96338a4de9b246e589f5a676.glb'),
+  'zombie-office-worker': assetUrl('/manus-storage/public/game/sha256/0cf8dc622e4e3f124fac0051536618b84fb0a158ecd258cf5e40b1dabc2d7d30.glb'),
+  'zombie-woman-character': assetUrl('/manus-storage/public/game/sha256/68e2f789c4409a034d0db0fa528bd9eadd274b66e786757171c0d9ccdf02e14e.glb'),
 }
-const M = (n: string) => ZOMBIE_MODELS[n] ?? `/models/${n}.glb`
-const S = (n: string) => `/audio/sfx/${n}.mp3`
-const L = (n: string) => `/audio/layers/${n}.mp3`
-const A = (n: string) => `/audio/amb/${n}.mp3`
-const MU = (n: string) => `/audio/music/${n}.mp3`
-const T = (n: string) => `/vfx/${n}.webp`
+const M = (n: string) => ZOMBIE_MODELS[n] ?? assetUrl(`/models/${n}.glb`)
+const S = (n: string) => assetUrl(`/audio/sfx/${n}.mp3`)
+const L = (n: string) => assetUrl(`/audio/layers/${n}.mp3`)
+const A = (n: string) => assetUrl(`/audio/amb/${n}.mp3`)
+const MU = (n: string) => assetUrl(`/audio/music/${n}.mp3`)
+const T = (n: string) => assetUrl(`/vfx/${n}.webp`)
 
-export const MANIFEST: Record<Stage, string[]> = MANIFEST_JSON
+export const MANIFEST: Record<Stage, string[]> = Object.fromEntries(
+  Object.entries(MANIFEST_JSON).map(([stage, urls]) => [stage, urls.map(assetUrl)]),
+) as Record<Stage, string[]>
 
 type Entry = { url: string; state: 'idle' | 'loading' | 'ready' | 'failed'; value?: unknown; waiters: ((v: unknown) => void)[] }
 
@@ -82,7 +85,7 @@ export class Assets {
     try {
       if (url.endsWith('.glb')) e.value = await this.gltfLoader.loadAsync(url)
       else if (url.endsWith('.webp') || url.endsWith('.png') || url.endsWith('.jpg')) {
-        if (url.startsWith('/vfx/')) {
+        if (url.includes('/vfx/')) {
           const t = await this.texLoader.loadAsync(url)
           t.colorSpace = THREE.SRGBColorSpace
           e.value = t

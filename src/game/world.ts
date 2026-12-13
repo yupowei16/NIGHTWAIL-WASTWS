@@ -8,7 +8,7 @@ import * as X from './propsExtra'
 import type { Fx } from './fx'
 import { assets } from '../engine/assets'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { HOUSE_PARTS } from '../engine/modelPaths'
+import { assetUrl, HOUSE_PARTS } from '../engine/modelPaths'
 
 export type ShopDef = { id: 'city' | 'lake' | 'desert'; name: string; sub: string; x: number; z: number; accent: string; yaw: number }
 export type Landmark = { id: string; name: string; x: number; z: number; kind: 'shop' | 'boss' | 'special' | 'poi' }
@@ -658,8 +658,8 @@ export class World {
   /** 以素材庫的低多邊形樹木 GLB 取代程序化松樹，實例矩陣與碰撞資料保持不變。 */
   private upgradeTrees(): void {
     const sources: Partial<Record<PropKind, string>> = {
-      pine: '/models/env/CommonTree_1.glb',
-      deadTree: '/models/env/DeadTree_1.glb',
+      pine: assetUrl('/models/env/CommonTree_1.glb'),
+      deadTree: assetUrl('/models/env/DeadTree_1.glb'),
     }
     for (const [kind, url] of Object.entries(sources) as [PropKind, string][]) {
       assets.onUrlReady<GLTF>(url, gltf => {

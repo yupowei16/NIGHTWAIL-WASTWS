@@ -1,5 +1,9 @@
-/** 由 assets.lock.json 登記的正式資產位址（勿手動更換雜湊）。 */
-const CDN = '/manus-storage/public/game/sha256'
+/** Prefix static asset paths with Vite's deployment base so project sites work below a repository path. */
+const ASSET_BASE = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`
+export const assetUrl = (path: string): string => `${ASSET_BASE}${path.replace(/^\/+/, '')}`
+
+/** Stable asset addresses registered in assets.lock.json; keep their hash names unchanged. */
+const CDN = assetUrl('/manus-storage/public/game/sha256')
 
 export const ZOMBIE_CAST = `${CDN}/b2c01bb919bfcae1fa7a07c8feafab17e9b8f7336531f74c8f157ceec612731a.glb`
 
