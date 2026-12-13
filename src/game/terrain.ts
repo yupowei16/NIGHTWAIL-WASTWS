@@ -36,13 +36,13 @@ export const POI = {
 } satisfies Record<string, Vec2>
 
 export const REGION_NAMES: Record<RegionId, string> = {
-  forest: '黑松林',
-  grass: '荒草原',
-  lake: '月鏡湖',
-  hills: '霧丘',
-  mountain: '斷脊山脈',
-  city: '灰燼城',
-  desert: '白骨沙海',
+  forest: 'Blackpine Forest',
+  grass: 'Ashen Grasslands',
+  lake: 'Mirror Lake',
+  hills: 'The Mist Hills',
+  mountain: 'Broken Spine Range',
+  city: 'Ashfall City',
+  desert: 'Bone Sands',
 }
 
 export const CITY = {

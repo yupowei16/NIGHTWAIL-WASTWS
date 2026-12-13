@@ -10,7 +10,7 @@ import { LootField, type LootKind } from './loot'
 import { Shops } from './shop'
 import { Weather } from './weather'
 import { GameMap } from './map'
-import { AMMO_NAMES, BOSS, ITEMS, WEAPONS, WEAPON_ORDER, ZOMBIES, type AmmoId, type ItemId, type WeaponId } from './data'
+import { AMMO_NAMES, BOSS, ITEMS, START_MONEY, WEAPONS, WEAPON_ORDER, ZOMBIES, type AmmoId, type ItemId, type WeaponId } from './data'
 import { addAmmo, addItem, itemCount, newInv, removeItem, type Inv } from './state'
 import { BOSS_ARENA, POI, WORLD } from './terrain'
 import type { Renderer } from '../engine/renderer'
@@ -116,20 +116,20 @@ export class Game {
 
   // ─── 載入 ──────────────────────────────────────────────────────────────────
   async load(report: (f: number, label: string) => void): Promise<void> {
-    report(0.1, '正在隆起地形與斷脊山脈…')
+    report(0.1, 'Raising the terrain and Broken Spine Range…')
     await frame()
     this.world.build()
-    report(0.55, '正在點亮街燈與競技場…')
+    report(0.55, 'Lighting the streets and the arena…')
     await frame()
     this.zombies.spawnAt(POI.spawn.x + 14, POI.spawn.z - 12, 'walker')
     this.zombies.spawnAt(POI.spawn.x - 18, POI.spawn.z + 6, 'walker')
     this.loot.sprinkle(new THREE.Vector3(POI.spawn.x, 0, POI.spawn.z), 40, 14)
     for (const spot of this.world.lootSpots) this.loot.sprinkle(spot, 18, 5)
     this.player.teleport(POI.spawn.x, POI.spawn.z, Math.PI * 0.75)
-    report(0.85, '正在把雨滴灑進夜色…')
+    report(0.85, 'Bringing the rain into the night…')
     await frame()
     this.ui.setTitleStats(this.titleStats())
-    report(1, '準備好了')
+    report(1, 'Ready')
   }
 
   titleStats(): TitleStats {
@@ -161,7 +161,7 @@ export class Game {
   // ─── 流程 ──────────────────────────────────────────────────────────────────
   startNew(): void {
     this.progressStore.clear()
-    this.inv.money = 900
+    this.inv.money = START_MONEY
     this.inv.weapons = ['pistol']
     this.inv.equipped = 'pistol'
     for (const w of WEAPON_ORDER) this.inv.mag[w] = w === 'pistol' ? 15 : 0
@@ -199,7 +199,7 @@ export class Game {
     }
     this.applyProgress(p)
     this.beginPlay()
-    this.ui.toast('讀取上次的夜晚。', 'info')
+    this.ui.toast('Your last night awaits.', 'info')
   }
 
   private applyProgress(p: Progress): void {
@@ -244,7 +244,7 @@ export class Game {
     this.flashlightOn = this.save.data.flashlight
     this.flashlight.visible = this.flashlightOn
     this.saveProgress(true)
-    this.ui.toast('夜嚎荒原：沒有任務，只有活下去。', 'info')
+    this.ui.toast('Nightwail Wastes: No missions. Just survive.', 'info')
   }
 
   pause(): void {
@@ -340,6 +340,9 @@ export class Game {
       weaponMove: wdef.move,
       canSprint: !adsHeld,
     })
+    this.zombies.night = 0.75 + 0.25 * this.weather.intensity
+    this.zombies.update(dt, this.player.pos)
+    this.zombies.resolvePlayerCollision(this.player)
     const eye = new THREE.Vector3(this.player.pos.x, this.player.pos.y + 1.66 - this.player.landDip, this.player.pos.z)
     const ads = this.weapons.adsFactor({ ads: adsHeld }, true)
     this.cam.update(dt, look, eye, {
@@ -367,8 +370,6 @@ export class Game {
       reload: this.input.consume('reload'),
       look,
     })
-    this.zombies.night = 0.75 + 0.25 * this.weather.intensity
-    this.zombies.update(dt, this.player.pos)
     this.boss.update(dt, this.player.pos)
     this.loot.update(dt, this.player.pos, (kind, amount) => this.pickup(kind, amount))
     this.weather.update(dt, this.player.pos, this.cam.camera)
@@ -378,7 +379,7 @@ export class Game {
     this.stats.seconds += dt
     this.clockMin += dt / 6
     if (this.shops.tick(dt)) {
-      this.ui.toast('商店補貨了。', 'info')
+      this.ui.toast('The outposts have restocked.', 'info')
       if (this.shopOpen) this.syncShop()
     }
     this.autosaveT -= dt
@@ -437,9 +438,9 @@ export class Game {
       if (Math.hypot(s.def.x - this.player.pos.x, s.def.z - this.player.pos.z) < 5) near = { id: s.def.id, name: s.def.name, x: s.def.x, z: s.def.z, sub: s.def.sub }
     }
     this.shopNear = near
-    if (near) this.ui.prompt(`按 E 進入 ${near.name}`)
-    else if (this.loot.countNear(this.player.pos, 4) > 0) this.ui.prompt('靠近補給即可自動拾取')
-    else if (this.boss.active && !this.boss.defeated && Math.hypot(this.boss.pos.x - this.player.pos.x, this.boss.pos.z - this.player.pos.z) < 60) this.ui.prompt('守夜者甦醒了——擊敗它可獲得大量獎勵')
+    if (near) this.ui.prompt(`Press E to enter ${near.name}`)
+    else if (this.loot.countNear(this.player.pos, 4) > 0) this.ui.prompt('Move closer to collect supplies')
+    else if (this.boss.active && !this.boss.defeated && Math.hypot(this.boss.pos.x - this.player.pos.x, this.boss.pos.z - this.player.pos.z) < 60) this.ui.prompt('The Warden has awakened — defeat it for a massive reward')
     else this.ui.prompt(null)
   }
 
@@ -472,7 +473,7 @@ export class Game {
 
   private hudState(): HudState {
     const d = WEAPONS[this.weapons.current]
-    const weather = this.weather.intensity > 0.85 ? '暴雨 · 雷鳴' : this.weather.intensity > 0.5 ? '大雨' : '細雨'
+    const weather = this.weather.intensity > 0.85 ? 'STORM · THUNDER' : this.weather.intensity > 0.5 ? 'HEAVY RAIN' : 'DRIZZLE'
     const slots = WEAPON_ORDER.map(w => ({ slot: WEAPONS[w].slot, name: WEAPONS[w].name, owned: this.inv.weapons.includes(w), active: this.weapons.current === w }))
     const hh = Math.floor((this.clockMin % 1440) / 60)
     const mm = Math.floor(this.clockMin % 60)
@@ -484,10 +485,10 @@ export class Game {
       money: this.inv.money,
       weapon: d.name,
       ammo: this.weapons.ammoText(),
-      ammoName: d.kind === 'throw' ? '投擲物' : d.kind === 'melee' ? '近戰' : AMMO_NAMES[d.ammo as AmmoId],
+      ammoName: d.kind === 'throw' ? 'THROWABLE' : d.kind === 'melee' ? 'MELEE' : AMMO_NAMES[d.ammo as AmmoId],
       slots,
       region: this.world.regionNameAt(this.player.pos.x, this.player.pos.z),
-      clock: `${hh < 4 ? '深夜' : '凌晨'} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
+      clock: `${hh < 4 ? 'NIGHT' : 'PRE-DAWN'} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
       weather,
       boss: this.boss.active && !this.boss.defeated ? { name: `${BOSS.name}`, ratio: this.boss.hpRatio } : null,
       reload: this.weapons.reloadLeft > 0 ? this.weapons.reloadProgress : 0,
@@ -542,7 +543,7 @@ export class Game {
     else if (roll < 0.38) this.loot.spawn(Math.random() < 0.6 ? 'bandage' : 'medkit', z.pos, 1)
     else if (roll < 0.45) this.loot.spawn(Math.random() < 0.5 ? 'grenade' : 'molotov', z.pos, 1)
     else if (roll < 0.6) this.loot.spawn(this.loot.randomResource(), z.pos, 1)
-    if (head) this.ui.toast('爆頭！', 'good')
+    if (head) this.ui.toast('HEADSHOT', 'good')
   }
 
   private summon(n: number): void {
@@ -553,7 +554,7 @@ export class Game {
       const z = this.boss.pos.z + Math.sin(a) * r
       this.zombies.spawnAt(x, z, Math.random() < 0.5 ? 'runner' : 'walker')
     }
-    this.ui.toast('守夜者召喚了屍群。', 'bad')
+    this.ui.toast('The Warden has summoned a horde.', 'bad')
   }
 
   private onBossDefeated(): void {
@@ -569,7 +570,7 @@ export class Game {
     addAmmo(this.inv, 'rocket', 4)
     this.loot.spawn('nuke', this.boss.pos, 1)
     this.audio.play('win')
-    this.ui.toast(`擊敗 ${BOSS.name}！獲得 $${BOSS.money} 與稀有軍火。`, 'good')
+    this.ui.toast(`The Warden is defeated! +$${BOSS.money} and rare ordnance secured.`, 'good')
     this.cam.shake(1)
     this.saveProgress()
   }
@@ -593,8 +594,8 @@ export class Game {
     const id = kind as ItemId
     if (ITEMS[id]) {
       const added = addItem(this.inv, id, amount || 1)
-      if (added > 0) this.ui.toast(`拾取 ${ITEMS[id].name}${added > 1 ? ` ×${added}` : ''}`, 'good')
-      else this.ui.toast('背包已滿。', 'bad')
+      if (added > 0) this.ui.toast(`Collected ${ITEMS[id].name}${added > 1 ? ` ×${added}` : ''}`, 'good')
+      else this.ui.toast('Inventory full.', 'bad')
     }
   }
 
@@ -603,7 +604,7 @@ export class Game {
     if (need <= 0) return
     const choice: ItemId | null = itemCount(this.inv, 'medkit') > 0 && need > 40 ? 'medkit' : itemCount(this.inv, 'bandage') > 0 ? 'bandage' : itemCount(this.inv, 'medkit') > 0 ? 'medkit' : null
     if (!choice) {
-      this.ui.toast('沒有可用的補血道具。', 'bad')
+      this.ui.toast('No healing supplies available.', 'bad')
       this.audio.play('error')
       return
     }
@@ -612,7 +613,7 @@ export class Game {
 
   private quickThrow(): void {
     if (itemCount(this.inv, 'grenade') <= 0) {
-      this.ui.toast('沒有手榴彈。', 'bad')
+      this.ui.toast('No grenades available.', 'bad')
       this.audio.play('error')
       return
     }
@@ -631,18 +632,18 @@ export class Game {
     if (itemCount(this.inv, id) <= 0) return
     if (it.use === 'heal') {
       if (this.player.hp >= this.player.maxHp) {
-        this.ui.toast('生命值已滿。', 'info')
+        this.ui.toast('Health is already full.', 'info')
         return
       }
       removeItem(this.inv, id, 1)
       const healed = this.player.heal(it.amount ?? 25)
-      this.ui.toast(`使用 ${it.name}，恢復 ${Math.round(healed)} 點生命。`, 'good')
+      this.ui.toast(`Used ${it.name}. Restored ${Math.round(healed)} health.`, 'good')
       this.audio.play('heal')
     } else if (it.use === 'stamina') {
       removeItem(this.inv, id, 1)
       this.player.refillStamina(100)
       this.player.exhausted = false
-      this.ui.toast('能量飲料：體力全滿。', 'good')
+      this.ui.toast('Energy restored. Stamina full.', 'good')
       this.audio.play('heal')
     } else if (it.throwable) {
       this.equipWeapon(id as WeaponId)
@@ -656,7 +657,7 @@ export class Game {
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.camera.quaternion)
     const p = this.player.pos.clone().addScaledVector(dir, 1.2)
     this.loot.spawn(id, p, 1, 400)
-    this.ui.toast(`丟棄 ${ITEMS[id].name}`, 'info')
+    this.ui.toast(`Dropped ${ITEMS[id].name}`, 'info')
     this.ui.openInventory(this.inv)
   }
 
@@ -746,7 +747,7 @@ export class Game {
     this.progressStore.save(p)
     this.ui.setTitleStats(this.titleStats())
     if (!silent) {
-      this.ui.setSaveTag('已自動存檔')
+      this.ui.setSaveTag('GAME SAVED')
       this.audio.play('save')
     }
   }

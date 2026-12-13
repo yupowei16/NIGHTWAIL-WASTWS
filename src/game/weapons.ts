@@ -820,8 +820,8 @@ export class Weapons {
 
   ammoName(): string {
     const d = this.def
-    if (d.kind === 'throw') return '投擲物'
-    if (d.kind === 'melee') return '近戰'
+    if (d.kind === 'throw') return 'Throwable'
+    if (d.kind === 'melee') return 'Melee'
     return AMMO_NAMES[d.ammo as AmmoId]
   }
 

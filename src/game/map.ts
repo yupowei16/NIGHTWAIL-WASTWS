@@ -181,7 +181,7 @@ export class GameMap {
     ctx.fillStyle = '#cfe0ee'
     ctx.font = 'bold 11px system-ui, sans-serif'
     ctx.textAlign = 'center'
-    ctx.fillText('北', size / 2, 14)
+    ctx.fillText('N', size / 2, 14)
   }
 
   /** 全幅大地圖：顯示已探索區域、地標與玩家位置。 */
@@ -250,14 +250,14 @@ export class GameMap {
     ctx.textAlign = 'left'
     ctx.font = '12px system-ui, sans-serif'
     ctx.fillStyle = '#f0c860'
-    ctx.fillText('● 商店', 16, h - 44)
+    ctx.fillText('● Outpost', 16, h - 44)
     ctx.fillStyle = '#8ad0f0'
-    ctx.fillText('● 地標', 16, h - 26)
+    ctx.fillText('● Landmark', 16, h - 26)
     ctx.fillStyle = '#e05a3a'
     ctx.fillText('● Boss', 16, h - 8)
     ctx.fillStyle = 'rgba(230,240,250,0.75)'
     ctx.textAlign = 'right'
-    ctx.fillText(`探索進度 ${Math.round(this.progress() * 100)}%`, w - 16, h - 8)
+    ctx.fillText(`EXPLORED ${Math.round(this.progress() * 100)}%`, w - 16, h - 8)
   }
 
   /** 每 0.4 秒標記一次探索範圍（避免每幀寫入）。 */

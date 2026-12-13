@@ -90,61 +90,61 @@ export class Shops {
 
   buyWeapon(inv: Inv, id: WeaponId): TradeResult {
     const s = this.find(id)
-    if (!s || s.kind !== 'weapon') return { ok: false, msg: '這間店沒有這把武器。' }
-    if (s.qty <= 0) return { ok: false, msg: '已售完，等下一批貨。' }
-    if (inv.weapons.includes(id)) return { ok: false, msg: '你已經擁有這把武器了。' }
-    if (inv.money < s.price) return { ok: false, msg: `金錢不足，還差 $${s.price - inv.money}。` }
+    if (!s || s.kind !== 'weapon') return { ok: false, msg: 'This shop does not carry that weapon.' }
+    if (s.qty <= 0) return { ok: false, msg: 'Sold out. Wait for the next shipment.' }
+    if (inv.weapons.includes(id)) return { ok: false, msg: 'You already own this weapon.' }
+    if (inv.money < s.price) return { ok: false, msg: `Not enough cash. You need another $${s.price - inv.money}.` }
     inv.money -= s.price
     s.qty -= 1
     addWeapon(inv, id)
-    return { ok: true, msg: `購買 ${WEAPONS[id].name}，花費 $${s.price}。`, spent: s.price }
+    return { ok: true, msg: `Purchased ${WEAPONS[id].name} for $${s.price}.`, spent: s.price }
   }
 
   buyAmmo(inv: Inv, id: AmmoId, packs = 1): TradeResult {
     const s = this.find(id)
-    if (!s || s.kind !== 'ammo') return { ok: false, msg: '這間店沒有這種彈藥。' }
+    if (!s || s.kind !== 'ammo') return { ok: false, msg: 'This shop does not carry that ammo.' }
     const price = s.price * packs
-    if (inv.money < price) return { ok: false, msg: `金錢不足，還差 $${price - inv.money}。` }
+    if (inv.money < price) return { ok: false, msg: `Not enough cash. You need another $${price - inv.money}.` }
     const n = AMMO_PACK[id] * packs
     inv.money -= price
     const added = addAmmo(inv, id, n)
     if (added <= 0) {
       inv.money += price
-      return { ok: false, msg: '彈藥已達上限。' }
+      return { ok: false, msg: 'Ammo capacity reached.' }
     }
-    return { ok: true, msg: `購買 ${AMMO_NAMES[id]} ×${added}，花費 $${price}。`, spent: price }
+    return { ok: true, msg: `Purchased ${AMMO_NAMES[id]} ×${added} for $${price}.`, spent: price }
   }
 
   buyItem(inv: Inv, id: ItemId, n = 1): TradeResult {
     const s = this.find(id)
-    if (!s || s.kind !== 'item') return { ok: false, msg: '這間店沒有這個物品。' }
+    if (!s || s.kind !== 'item') return { ok: false, msg: 'This shop does not carry that item.' }
     const price = s.price * n
-    if (inv.money < price) return { ok: false, msg: `金錢不足，還差 $${price - inv.money}。` }
-    if (s.qty < n) return { ok: false, msg: '庫存不夠。' }
+    if (inv.money < price) return { ok: false, msg: `Not enough cash. You need another $${price - inv.money}.` }
+    if (s.qty < n) return { ok: false, msg: 'Not enough in stock.' }
     const added = addItem(inv, id, n)
-    if (added <= 0) return { ok: false, msg: '背包已滿。' }
+    if (added <= 0) return { ok: false, msg: 'Your inventory is full.' }
     inv.money -= s.price * added
     s.qty -= added
-    return { ok: true, msg: `購買 ${ITEMS[id].name} ×${added}，花費 $${s.price * added}。`, spent: s.price * added }
+    return { ok: true, msg: `Purchased ${ITEMS[id].name} ×${added} for $${s.price * added}.`, spent: s.price * added }
   }
 
   sellWeapon(inv: Inv, id: WeaponId): TradeResult {
-    if (!inv.weapons.includes(id)) return { ok: false, msg: '你沒有這把武器。' }
-    if (id === 'pistol' && inv.weapons.length === 1) return { ok: false, msg: '至少得留一把武器防身。' }
+    if (!inv.weapons.includes(id)) return { ok: false, msg: 'You do not own that weapon.' }
+    if (id === 'pistol' && inv.weapons.length === 1) return { ok: false, msg: 'Keep at least one weapon for protection.' }
     const price = WEAPONS[id].sell
     inv.weapons = inv.weapons.filter(w => w !== id)
     inv.mag[id] = 0
     if (inv.equipped === id) inv.equipped = inv.weapons[0] ?? 'pistol'
     inv.money += price
-    return { ok: true, msg: `賣出 ${WEAPONS[id].name}，獲得 $${price}。`, spent: -price }
+    return { ok: true, msg: `Sold ${WEAPONS[id].name} for $${price}.`, spent: -price }
   }
 
   sellItem(inv: Inv, id: ItemId, n = 1): TradeResult {
-    if (itemCount(inv, id) < n) return { ok: false, msg: '數量不足。' }
-    if (!removeItem(inv, id, n)) return { ok: false, msg: '數量不足。' }
+    if (itemCount(inv, id) < n) return { ok: false, msg: 'Not enough to sell.' }
+    if (!removeItem(inv, id, n)) return { ok: false, msg: 'Not enough to sell.' }
     const price = ITEMS[id].sell * n
     inv.money += price
-    return { ok: true, msg: `賣出 ${ITEMS[id].name} ×${n}，獲得 $${price}。`, spent: -price }
+    return { ok: true, msg: `Sold ${ITEMS[id].name} ×${n} for $${price}.`, spent: -price }
   }
 
   find(id: WeaponId | AmmoId | ItemId): Stock | undefined {

@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { newInv, addAmmo, addItem, addWeapon, itemCount, removeItem } from '../src/game/state'
 import { Shops } from '../src/game/shop'
 import { parseProgress, parseSave, defaultSave } from '../src/engine/save'
-import { AMMO_CAP, AMMO_PACK, ITEMS, WEAPONS } from '../src/game/data'
+import { AMMO_CAP, AMMO_PACK, ITEMS, START_MONEY, WEAPONS } from '../src/game/data'
 
 describe('背包與資源上限', () => {
   it('新背包有手槍、金錢與起始彈藥', () => {
     const inv = newInv()
-    expect(inv.money).toBeGreaterThan(0)
+    expect(inv.money).toBe(START_MONEY)
+    expect(inv.money).toBe(2000)
     expect(inv.weapons).toEqual(['pistol'])
     expect(inv.mag.pistol).toBeGreaterThan(0)
   })

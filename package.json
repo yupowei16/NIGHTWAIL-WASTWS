@@ -30,5 +30,5 @@
     "vitest": "^5.0.2"
   },
   "packageManager": "pnpm@10.18.0",
-  "description": "夜嚎荒原 — 開放世界第一人稱殭屍生存（Three.js）"
+  "description": "Nightwail Wastes — open-world first-person zombie survival (Three.js)"
 }

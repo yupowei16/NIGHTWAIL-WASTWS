@@ -71,7 +71,7 @@ export type UiHooks = {
   setSetting<K extends keyof SaveData>(k: K, v: SaveData[K]): void
 }
 
-const fmt = (n: number) => n.toLocaleString('zh-TW')
+const fmt = (n: number) => n.toLocaleString('en-US')
 
 function esc(s: string): string {
   return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string))
@@ -144,7 +144,7 @@ export class Ui {
         const btn = el
         const muted = btn.dataset.muted === '1'
         btn.dataset.muted = muted ? '0' : '1'
-        btn.textContent = muted ? '音效：開' : '音效：關'
+        btn.textContent = muted ? 'Sound: On' : 'Sound: Off'
         this.hooks.setSetting('muted', !muted)
       }
     })
@@ -185,9 +185,9 @@ export class Ui {
     const info = this.q('.title-save')
     if (stats.hasSave) {
       const d = new Date(stats.savedAt)
-      info.innerHTML = `上次的夜晚：金錢 <b>$${fmt(stats.money)}</b> · 擊殺 <b>${fmt(stats.kills)}</b> · 探索 <b>${Math.round(stats.explored * 100)}%</b><br><span class="muted">${d.toLocaleString('zh-TW')}</span>`
+      info.innerHTML = `LAST RUN · CASH <b>$${fmt(stats.money)}</b> · KILLS <b>${fmt(stats.kills)}</b> · EXPLORED <b>${Math.round(stats.explored * 100)}%</b><br><span class="muted">${d.toLocaleString('en-US')}</span>`
     } else {
-      info.innerHTML = '還沒有存檔。踏進荒原，讓雨聲蓋過你的腳步。'
+      info.innerHTML = 'NO SAVE DATA. Step into the wastes and let the rain swallow your footsteps.'
     }
   }
 
@@ -224,8 +224,8 @@ export class Ui {
     } else boss.classList.remove('show')
     this.q('.chip.sprint').classList.toggle('on', d.sprinting)
     this.q('.chip.tired').classList.toggle('on', d.exhausted)
-    this.q('.chip.kills').textContent = `擊殺 ${fmt(d.kills)}`
-    this.q('.chip.explore').textContent = `探索 ${Math.round(d.progress * 100)}%`
+    this.q('.chip.kills').textContent = `KILLS ${fmt(d.kills)}`
+    this.q('.chip.explore').textContent = `EXPLORED ${Math.round(d.progress * 100)}%`
   }
 
   prompt(text: string | null): void {
@@ -318,7 +318,7 @@ export class Ui {
     const mute = this.q<HTMLElement>('[data-act="mute"]')
     if (mute) {
       mute.dataset.muted = s.muted ? '1' : '0'
-      mute.textContent = s.muted ? '音效：關' : '音效：開'
+      mute.textContent = s.muted ? 'Sound: Off' : 'Sound: On'
     }
     this.root.querySelectorAll('output[data-out]').forEach(o => {
       const k = o.getAttribute('data-out')!
@@ -348,27 +348,27 @@ export class Ui {
       const active = inv.equipped === id
       return `<div class="row${active ? ' active' : ''}">
         <div class="row-main"><b>${w.name}</b><span>${w.desc}</span></div>
-        <div class="row-side"><em>${w.kind === 'melee' ? '近戰' : w.kind === 'throw' ? '投擲' : `${inv.mag[id] ?? 0} / ${w.mag}`}</em>
-        <button class="btn small" data-act="equip" data-id="${id}" ${active ? 'disabled' : ''}>${active ? '使用中' : '裝備'}</button></div>
+        <div class="row-side"><em>${w.kind === 'melee' ? 'MELEE' : w.kind === 'throw' ? 'THROWABLE' : `${inv.mag[id] ?? 0} / ${w.mag}`}</em>
+        <button class="btn small" data-act="equip" data-id="${id}" ${active ? 'disabled' : ''}>${active ? 'EQUIPPED' : 'EQUIP'}</button></div>
       </div>`
     }).join('')
     const items = (Object.keys(inv.items) as ItemId[]).filter(id => itemCount(inv, id) > 0 && !ITEMS[id].throwable).map(id => {
       const it = ITEMS[id]
       return `<div class="card"><b>${it.name}</b><span>${it.desc}</span><em>×${itemCount(inv, id)}</em>
-        <div class="card-actions">${it.use ? `<button class="btn small" data-act="use" data-id="${id}">使用</button>` : ''}
-        <button class="btn small ghost" data-act="drop" data-id="${id}">丟棄</button></div></div>`
+        <div class="card-actions">${it.use ? `<button class="btn small" data-act="use" data-id="${id}">USE</button>` : ''}
+        <button class="btn small ghost" data-act="drop" data-id="${id}">DROP</button></div></div>`
     }).join('')
     const throwables = (['grenade', 'molotov', 'nuke'] as ItemId[]).filter(id => itemCount(inv, id) > 0).map(id =>
       `<div class="card"><b>${ITEMS[id].name}</b><span>${ITEMS[id].desc}</span><em>×${itemCount(inv, id)}</em>
-        <div class="card-actions"><button class="btn small" data-act="equip" data-id="${id}">裝備</button>
-        <button class="btn small ghost" data-act="drop" data-id="${id}">丟棄</button></div></div>`).join('')
+        <div class="card-actions"><button class="btn small" data-act="equip" data-id="${id}">EQUIP</button>
+        <button class="btn small ghost" data-act="drop" data-id="${id}">DROP</button></div></div>`).join('')
     const ammo = (Object.keys(inv.ammo) as AmmoId[]).filter(a => (inv.ammo[a] ?? 0) > 0).map(a => `<div class="ammo-row"><span>${AMMO_NAMES[a]}</span><b>${fmt(inv.ammo[a] ?? 0)}</b></div>`).join('')
     const resources = (['scrap', 'cloth', 'chem', 'electronics', 'fuel'] as ItemId[]).filter(id => itemCount(inv, id) > 0).map(id => `<span class="pill">${ITEMS[id].name} ×${itemCount(inv, id)}</span>`).join('')
-    this.q('.inv-weapons').innerHTML = weapons || '<p class="muted">沒有武器。去商店買一把。</p>'
-    this.q('.inv-items').innerHTML = items || '<p class="muted">沒有可用的補給品。</p>'
+    this.q('.inv-weapons').innerHTML = weapons || '<p class="muted">No weapons yet. Visit an outpost to gear up.</p>'
+    this.q('.inv-items').innerHTML = items || '<p class="muted">No usable supplies.</p>'
     this.q('.inv-throw').innerHTML = throwables
-    this.q('.inv-ammo').innerHTML = ammo || '<p class="muted">沒有彈藥。</p>'
-    this.q('.inv-res').innerHTML = resources || '<p class="muted">沒有材料。</p>'
+    this.q('.inv-ammo').innerHTML = ammo || '<p class="muted">No ammunition.</p>'
+    this.q('.inv-res').innerHTML = resources || '<p class="muted">No salvage materials.</p>'
     this.q('.inv-money').textContent = fmt(inv.money)
   }
 
@@ -390,29 +390,29 @@ export class Ui {
     this.q('.shop-name').textContent = v.name
     this.q('.shop-sub').textContent = v.sub
     this.q('.shop-money').textContent = fmt(v.inv.money)
-    this.q('.shop-restock').textContent = `補貨 ${Math.ceil(v.restock)} 秒`
+    this.q('.shop-restock').textContent = `RESTOCK IN ${Math.ceil(v.restock)}s`
     this.root.querySelectorAll<HTMLElement>('[data-act="shopTab"]').forEach(el => el.classList.toggle('on', el.dataset.id === this.shopTab))
     const items = v.stock.filter(s => s.kind === this.shopTab)
     const rows = items.map(s => {
       const owned = s.kind === 'weapon' && v.inv.weapons.includes(s.id as WeaponId)
       const name = s.kind === 'weapon' ? WEAPONS[s.id as WeaponId].name : s.kind === 'ammo' ? AMMO_NAMES[s.id as AmmoId] : ITEMS[s.id as ItemId].name
-      const desc = s.kind === 'weapon' ? WEAPONS[s.id as WeaponId].desc : s.kind === 'ammo' ? `一包 ${AMMO_PACK[s.id as AmmoId]} 發` : ITEMS[s.id as ItemId].desc
-      const stock = s.kind === 'weapon' ? (s.qty > 0 ? '有貨' : '售完') : s.kind === 'item' ? `庫存 ${s.qty}` : '充足'
+      const desc = s.kind === 'weapon' ? WEAPONS[s.id as WeaponId].desc : s.kind === 'ammo' ? `PACK OF ${AMMO_PACK[s.id as AmmoId]}` : ITEMS[s.id as ItemId].desc
+      const stock = s.kind === 'weapon' ? (s.qty > 0 ? 'IN STOCK' : 'SOLD OUT') : s.kind === 'item' ? `STOCK ${s.qty}` : 'PLENTIFUL'
       const act = s.kind === 'weapon' ? 'buyw' : s.kind === 'ammo' ? 'buya' : 'buyi'
       const price = s.price
       return `<div class="row">
-        <div class="row-main"><b>${name}${s.discount > 0 ? '<span class="tag">特價</span>' : ''}</b><span>${desc}</span></div>
+        <div class="row-main"><b>${name}${s.discount > 0 ? '<span class="tag">SALE</span>' : ''}</b><span>${desc}</span></div>
         <div class="row-side"><em>$${fmt(price)}</em><small>${stock}</small>
-        <button class="btn small" data-act="${act}" data-id="${s.id}" ${owned || s.qty <= 0 ? 'disabled' : ''}>${owned ? '已擁有' : '購買'}</button></div>
+        <button class="btn small" data-act="${act}" data-id="${s.id}" ${owned || s.qty <= 0 ? 'disabled' : ''}>${owned ? 'OWNED' : 'BUY'}</button></div>
       </div>`
     }).join('')
-    this.q('.shop-list').innerHTML = rows || '<p class="muted">這批貨賣完了，等下一批。</p>'
+    this.q('.shop-list').innerHTML = rows || '<p class="muted">Shipment cleared. Check back later.</p>'
     const sellW = v.inv.weapons.map(id => `<div class="row"><div class="row-main"><b>${WEAPONS[id].name}</b><span>${WEAPONS[id].desc}</span></div>
-      <div class="row-side"><em>+$${fmt(WEAPONS[id].sell)}</em><button class="btn small ghost" data-act="sellw" data-id="${id}">賣出</button></div></div>`).join('')
+      <div class="row-side"><em>+$${fmt(WEAPONS[id].sell)}</em><button class="btn small ghost" data-act="sellw" data-id="${id}">SELL</button></div></div>`).join('')
     const sellI = (Object.keys(v.inv.items) as ItemId[]).filter(id => itemCount(v.inv, id) > 0 && ITEMS[id].sell > 0 && !ITEMS[id].throwable && !ITEMS[id].use).map(id =>
       `<div class="row"><div class="row-main"><b>${ITEMS[id].name}</b><span>${ITEMS[id].desc}</span></div>
-      <div class="row-side"><em>+$${fmt(ITEMS[id].sell)}</em><small>×${itemCount(v.inv, id)}</small><button class="btn small ghost" data-act="selli" data-id="${id}">賣出</button></div></div>`).join('')
-    this.q('.shop-sell').innerHTML = sellW + sellI || '<p class="muted">沒有可賣的東西。</p>'
+      <div class="row-side"><em>+$${fmt(ITEMS[id].sell)}</em><small>×${itemCount(v.inv, id)}</small><button class="btn small ghost" data-act="selli" data-id="${id}">SELL</button></div></div>`).join('')
+    this.q('.shop-sell').innerHTML = sellW + sellI || '<p class="muted">Nothing to sell.</p>'
   }
 
   // ─── 地圖與死亡 ────────────────────────────────────────────────────────────
@@ -437,12 +437,12 @@ export class Ui {
     const mins = Math.floor(s.seconds / 60)
     const secs = Math.floor(s.seconds % 60)
     this.q('.death-stats').innerHTML = `
-      <div><span>存活時間</span><b>${mins} 分 ${secs} 秒</b></div>
-      <div><span>擊殺</span><b>${fmt(s.kills)}</b></div>
-      <div><span>爆頭</span><b>${fmt(s.headshots)}</b></div>
-      <div><span>金錢</span><b>$${fmt(s.money)}</b></div>
-      <div><span>探索</span><b>${Math.round(s.explored * 100)}%</b></div>
-      <div><span>守夜者</span><b>${s.boss ? '已擊敗' : '仍在競技場'}</b></div>`
+      <div><span>TIME SURVIVED</span><b>${mins}m ${secs}s</b></div>
+      <div><span>KILLS</span><b>${fmt(s.kills)}</b></div>
+      <div><span>HEADSHOTS</span><b>${fmt(s.headshots)}</b></div>
+      <div><span>CASH</span><b>$${fmt(s.money)}</b></div>
+      <div><span>EXPLORED</span><b>${Math.round(s.explored * 100)}%</b></div>
+      <div><span>THE WARDEN</span><b>${s.boss ? 'DEFEATED' : 'STILL IN THE ARENA'}</b></div>`
     this.setScreen('death')
   }
 
@@ -460,23 +460,23 @@ const TEMPLATE = `
 <div class="hud">
   <div class="hud-top">
     <div class="loc">
-      <div class="region-name">灰燼城</div>
-      <div class="clock">深夜 01:30</div>
-      <div class="weather">暴雨</div>
+      <div class="region-name">ASHFALL CITY</div>
+      <div class="clock">NIGHT 01:30</div>
+      <div class="weather">HEAVY RAIN</div>
     </div>
     <div class="mini-wrap">
       <canvas class="minimap"></canvas>
-      <div class="compass">北</div>
+      <div class="compass">N</div>
     </div>
   </div>
   <div class="hud-left">
-    <div class="money">$ <span class="money-val">900</span></div>
-    <div class="savetag">已自動存檔</div>
+    <div class="money">$ <span class="money-val">2,000</span></div>
+    <div class="savetag">GAME SAVED</div>
     <div class="chips">
-      <span class="chip sprint">奔跑</span>
-      <span class="chip tired">疲勞</span>
-      <span class="chip kills">擊殺 0</span>
-      <span class="chip explore">探索 0%</span>
+      <span class="chip sprint">SPRINT</span>
+      <span class="chip tired">EXHAUSTED</span>
+      <span class="chip kills">KILLS 0</span>
+      <span class="chip explore">EXPLORED 0%</span>
     </div>
   </div>
   <div class="vitals">
@@ -484,76 +484,76 @@ const TEMPLATE = `
     <div class="bar st"><i></i><span class="st-text">100</span></div>
   </div>
   <div class="weapon">
-    <div class="w-name">灰鴉手槍</div>
-    <div class="w-ammo-row"><span class="w-ammo">15 / 72</span><small class="w-ammo-name">手槍彈</small></div>
+    <div class="w-name">ROOK PISTOL</div>
+    <div class="w-ammo-row"><span class="w-ammo">15 / 72</span><small class="w-ammo-name">PISTOL ROUNDS</small></div>
     <div class="slots"></div>
     <div class="reload-bar"><i></i></div>
   </div>
   <div class="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
   <div class="hitmarker">✕</div>
-  <div class="bossbar"><div class="boss-name">守夜者</div><div class="boss-track"><i></i></div></div>
-  <div class="prompt">按 E 互動</div>
+  <div class="bossbar"><div class="boss-name">THE WARDEN</div><div class="boss-track"><i></i></div></div>
+  <div class="prompt">PRESS E TO INTERACT</div>
   <div class="toasts"></div>
   <div class="vignette"></div>
   <div class="lightning"></div>
   <div class="touch">
     <div class="touch-stick"><i></i></div>
     <div class="touch-look"></div>
-    <button class="tbtn fire" data-touch="fire">射擊</button>
-    <button class="tbtn ads" data-touch="ads">瞄準</button>
-    <button class="tbtn jump" data-touch="jump">跳</button>
-    <button class="tbtn reload" data-touch="reload">換彈</button>
-    <button class="tbtn interact" data-touch="interact">互動</button>
-    <button class="tbtn bag" data-touch="satchel">背包</button>
+    <button class="tbtn fire" data-touch="fire">FIRE</button>
+    <button class="tbtn ads" data-touch="ads">AIM</button>
+    <button class="tbtn jump" data-touch="jump">JUMP</button>
+    <button class="tbtn reload" data-touch="reload">RELOAD</button>
+    <button class="tbtn interact" data-touch="interact">USE</button>
+    <button class="tbtn bag" data-touch="satchel">BAG</button>
   </div>
 </div>
 
 <div class="screen boot">
-  <img class="boot-icon" src="./favicon.png" alt="夜嚎荒原" />
-  <div class="boot-title">夜嚎荒原</div>
+  <img class="boot-icon" src="./favicon.png" alt="Nightwail Wastes" />
+  <div class="boot-title">NIGHTWAIL WASTES</div>
   <div class="boot-bar"><i></i></div>
-  <div class="boot-text">正在點亮夜色…</div>
+  <div class="boot-text">IGNITING THE NIGHT…</div>
 </div>
 
 <div class="screen title">
   <div class="title-fog"></div>
   <div class="title-panel">
     <div class="eyebrow">NIGHTWAIL WASTES</div>
-    <h1>夜嚎荒原</h1>
-    <p class="tagline">太陽再也沒有升起。暴雨、灰燼與嚎叫填滿整座荒原。<br>沒有任務，沒有結局——只有你願意走多遠。</p>
+    <h1>NIGHTWAIL<br>WASTES</h1>
+    <p class="tagline">The sun never rose again. Rain, ash, and howls swallowed the wastes.<br>No missions. No end. Only how far you are willing to go.</p>
     <div class="title-actions">
-      <button class="btn big" data-act="continue">繼續遊戲</button>
-      <button class="btn big ghost" data-act="new">新的夜晚</button>
-      <button class="btn big ghost" data-act="settings">設定</button>
+      <button class="btn big" data-act="continue">CONTINUE</button>
+      <button class="btn big ghost" data-act="new">BEGIN A NEW NIGHT</button>
+      <button class="btn big ghost" data-act="settings">SETTINGS</button>
     </div>
     <div class="title-save"></div>
-    <div class="hint">WASD 移動 · 滑鼠瞄準 · 左鍵射擊 · 右鍵開鏡 · R 換彈 · Shift 奔跑 · 空白跳躍<br>E 互動 · Tab 背包 · M 地圖 · G 手榴彈 · Q 快速治療 · L 手電筒 · Esc 暫停</div>
+    <div class="hint">WASD MOVE · MOUSE LOOK · LMB FIRE · RMB AIM · R RELOAD · SHIFT SPRINT · SPACE JUMP<br>E INTERACT · TAB INVENTORY · M MAP · G GRENADE · Q QUICK HEAL · L FLASHLIGHT · ESC PAUSE</div>
     <div class="settings-panel">
-      <div class="set-row"><label>音樂</label><input type="range" min="0" max="1" step="0.01" data-set="musicVolume" /><output data-out="musicVolume">60%</output></div>
-      <div class="set-row"><label>音效</label><input type="range" min="0" max="1" step="0.01" data-set="sfxVolume" /><output data-out="sfxVolume">85%</output></div>
-      <div class="set-row"><label>靈敏度</label><input type="range" min="0.3" max="2.5" step="0.05" data-set="sensitivity" /><output data-out="sensitivity">1.00</output></div>
-      <div class="set-row"><label>畫質</label><div class="seg">
-        <button class="btn small" data-act="quality" data-id="low">低</button>
-        <button class="btn small" data-act="quality" data-id="medium">中</button>
-        <button class="btn small" data-act="quality" data-id="high">高</button>
+      <div class="set-row"><label>MUSIC</label><input type="range" min="0" max="1" step="0.01" data-set="musicVolume" /><output data-out="musicVolume">60%</output></div>
+      <div class="set-row"><label>SFX</label><input type="range" min="0" max="1" step="0.01" data-set="sfxVolume" /><output data-out="sfxVolume">85%</output></div>
+      <div class="set-row"><label>SENSITIVITY</label><input type="range" min="0.3" max="2.5" step="0.05" data-set="sensitivity" /><output data-out="sensitivity">1.00</output></div>
+      <div class="set-row"><label>QUALITY</label><div class="seg">
+        <button class="btn small" data-act="quality" data-id="low">LOW</button>
+        <button class="btn small" data-act="quality" data-id="medium">MEDIUM</button>
+        <button class="btn small" data-act="quality" data-id="high">HIGH</button>
       </div></div>
-      <div class="set-row"><label>反向 Y 軸</label><input type="checkbox" data-check="invertY" /></div>
-      <div class="set-row"><label>降低震動</label><input type="checkbox" data-check="reducedMotion" /></div>
-      <div class="set-row"><label>預設開手電筒</label><input type="checkbox" data-check="flashlight" /></div>
-      <div class="set-row"><label>音效開關</label><button class="btn small" data-act="mute" data-muted="0">音效：開</button></div>
+      <div class="set-row"><label>INVERT Y-AXIS</label><input type="checkbox" data-check="invertY" /></div>
+      <div class="set-row"><label>REDUCED MOTION</label><input type="checkbox" data-check="reducedMotion" /></div>
+      <div class="set-row"><label>FLASHLIGHT ON BY DEFAULT</label><input type="checkbox" data-check="flashlight" /></div>
+      <div class="set-row"><label>SOUND</label><button class="btn small" data-act="mute" data-muted="0">Sound: On</button></div>
     </div>
   </div>
 </div>
 
 <div class="screen pause">
   <div class="panel">
-    <h2>暫停</h2>
-    <p class="muted">雨還在下。殭屍不會等你。</p>
+    <h2>PAUSED</h2>
+    <p class="muted">The rain keeps falling. The infected never wait.</p>
     <div class="panel-actions">
-      <button class="btn big" data-act="resume">繼續</button>
-      <button class="btn big ghost" data-act="close">背包</button>
-      <button class="btn big ghost" data-act="settings">設定</button>
-      <button class="btn big ghost" data-act="title">儲存並回標題</button>
+      <button class="btn big" data-act="resume">RESUME</button>
+      <button class="btn big ghost" data-act="close">INVENTORY</button>
+      <button class="btn big ghost" data-act="settings">SETTINGS</button>
+      <button class="btn big ghost" data-act="title">SAVE & RETURN TO TITLE</button>
     </div>
     <div class="settings-panel"></div>
   </div>
@@ -561,11 +561,11 @@ const TEMPLATE = `
 
 <div class="screen inventory">
   <div class="panel wide">
-    <div class="panel-head"><h2>背包</h2><div class="money">$ <span class="inv-money">0</span></div><button class="btn small ghost" data-act="close">關閉 (Tab)</button></div>
+    <div class="panel-head"><h2>INVENTORY</h2><div class="money">$ <span class="inv-money">0</span></div><button class="btn small ghost" data-act="close">CLOSE (TAB)</button></div>
     <div class="inv-grid">
-      <section><h3>武器</h3><div class="inv-weapons"></div></section>
-      <section><h3>投擲物</h3><div class="inv-throw"></div><h3>彈藥</h3><div class="inv-ammo"></div></section>
-      <section><h3>補給品</h3><div class="inv-items"></div><h3>材料</h3><div class="inv-res"></div></section>
+      <section><h3>WEAPONS</h3><div class="inv-weapons"></div></section>
+      <section><h3>THROWABLES</h3><div class="inv-throw"></div><h3>AMMUNITION</h3><div class="inv-ammo"></div></section>
+      <section><h3>SUPPLIES</h3><div class="inv-items"></div><h3>SALVAGE</h3><div class="inv-res"></div></section>
     </div>
   </div>
 </div>
@@ -573,41 +573,41 @@ const TEMPLATE = `
 <div class="screen shop">
   <div class="panel wide">
     <div class="panel-head">
-      <div><h2 class="shop-name">軍需站</h2><p class="muted shop-sub"></p></div>
+      <div><h2 class="shop-name">ASHFALL QUARTERMASTER</h2><p class="muted shop-sub"></p></div>
       <div class="money">$ <span class="shop-money">0</span></div>
-      <div class="shop-meta"><span class="shop-restock"></span><button class="btn small ghost" data-act="close">離開 (E)</button></div>
+      <div class="shop-meta"><span class="shop-restock"></span><button class="btn small ghost" data-act="close">LEAVE (E)</button></div>
     </div>
     <div class="shop-body">
       <section class="shop-buy">
         <div class="tabs">
-          <button class="btn small" data-act="shopTab" data-id="weapon">武器</button>
-          <button class="btn small" data-act="shopTab" data-id="ammo">彈藥</button>
-          <button class="btn small" data-act="shopTab" data-id="item">道具</button>
+          <button class="btn small" data-act="shopTab" data-id="weapon">WEAPONS</button>
+          <button class="btn small" data-act="shopTab" data-id="ammo">AMMO</button>
+          <button class="btn small" data-act="shopTab" data-id="item">SUPPLIES</button>
         </div>
         <div class="shop-list"></div>
       </section>
-      <section class="shop-sell-wrap"><h3>賣出</h3><div class="shop-sell"></div></section>
+      <section class="shop-sell-wrap"><h3>SELL</h3><div class="shop-sell"></div></section>
     </div>
   </div>
 </div>
 
 <div class="screen map">
   <div class="panel map-panel">
-    <div class="panel-head"><h2>荒原地圖</h2><button class="btn small ghost" data-act="close">關閉 (M)</button></div>
+    <div class="panel-head"><h2>WASTELAND MAP</h2><button class="btn small ghost" data-act="close">CLOSE (M)</button></div>
     <canvas class="map-canvas"></canvas>
-    <p class="muted">探索過的區域會亮起。紅色圓圈是沉沒競技場——守夜者的地盤。</p>
+    <p class="muted">Explored areas are revealed. The red circle marks the Sunken Arena — the Warden's territory.</p>
   </div>
 </div>
 
 <div class="screen death">
   <div class="panel">
     <div class="eyebrow">YOU DIED</div>
-    <h2>你倒下了</h2>
-    <p class="muted">雨水沖淡了血跡。荒原記得每一個聲音。</p>
+    <h2>YOU FELL</h2>
+    <p class="muted">The rain washes away the blood. The wastes remember every sound.</p>
     <div class="death-stats"></div>
     <div class="panel-actions">
-      <button class="btn big" data-act="restart">再來一夜</button>
-      <button class="btn big ghost" data-act="title">回到標題</button>
+      <button class="btn big" data-act="restart">TRY AGAIN</button>
+      <button class="btn big ghost" data-act="title">RETURN TO TITLE</button>
     </div>
   </div>
 </div>

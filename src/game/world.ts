@@ -14,20 +14,20 @@ export type ShopDef = { id: 'city' | 'lake' | 'desert'; name: string; sub: strin
 export type Landmark = { id: string; name: string; x: number; z: number; kind: 'shop' | 'boss' | 'special' | 'poi' }
 
 export const SHOPS: ShopDef[] = [
-  { id: 'city', name: '軍需站', sub: '城區・彈藥與重武器', x: POI.shopCity.x, z: POI.shopCity.z, accent: '#ffb347', yaw: Math.PI * 0.85 },
-  { id: 'lake', name: '湖畔補給', sub: '月鏡湖畔・藥品與零件', x: POI.shopLake.x, z: POI.shopLake.z, accent: '#63d2c0', yaw: -Math.PI * 0.2 },
-  { id: 'desert', name: '沙海黑市', sub: '白骨沙海・稀有軍火', x: POI.shopDesert.x, z: POI.shopDesert.z, accent: '#c07bff', yaw: Math.PI * 0.15 },
+  { id: 'city', name: 'Ashfall Quartermaster', sub: 'CITY DISTRICT · AMMO & HEAVY WEAPONS', x: POI.shopCity.x, z: POI.shopCity.z, accent: '#ffb347', yaw: Math.PI * 0.85 },
+  { id: 'lake', name: 'Lakeside Outpost', sub: 'MIRROR LAKE · MEDICAL & PARTS', x: POI.shopLake.x, z: POI.shopLake.z, accent: '#63d2c0', yaw: -Math.PI * 0.2 },
+  { id: 'desert', name: 'Bone Sands Black Market', sub: 'BONE SANDS · RARE ORDNANCE', x: POI.shopDesert.x, z: POI.shopDesert.z, accent: '#c07bff', yaw: Math.PI * 0.15 },
 ]
 
 export const LANDMARKS: Landmark[] = [
   ...SHOPS.map(s => ({ id: s.id, name: s.name, x: s.x, z: s.z, kind: 'shop' as const })),
-  { id: 'boss', name: '沉沒競技場', x: BOSS_ARENA.x, z: BOSS_ARENA.z, kind: 'boss' },
-  { id: 'tower', name: '霧丘瞭望塔', x: POI.tower.x, z: POI.tower.z, kind: 'special' },
-  { id: 'dish', name: '斷脊天線', x: -6, z: -196, kind: 'special' },
-  { id: 'ribs', name: '巨獸骸骨', x: POI.desert.x - 14, z: POI.desert.z + 10, kind: 'special' },
-  { id: 'gas', name: '廢棄加油站', x: 120, z: 92, kind: 'special' },
-  { id: 'lake', name: '月鏡湖', x: POI.lake.x, z: POI.lake.z, kind: 'poi' },
-  { id: 'city', name: '灰燼城', x: POI.city.x, z: POI.city.z, kind: 'poi' },
+  { id: 'boss', name: 'Sunken Arena', x: BOSS_ARENA.x, z: BOSS_ARENA.z, kind: 'boss' },
+  { id: 'tower', name: 'Mist Hills Lookout', x: POI.tower.x, z: POI.tower.z, kind: 'special' },
+  { id: 'dish', name: 'Broken Spine Relay', x: -6, z: -196, kind: 'special' },
+  { id: 'ribs', name: 'Colossus Bones', x: POI.desert.x - 14, z: POI.desert.z + 10, kind: 'special' },
+  { id: 'gas', name: 'Abandoned Fuel Stop', x: 120, z: 92, kind: 'special' },
+  { id: 'lake', name: 'Mirror Lake', x: POI.lake.x, z: POI.lake.z, kind: 'poi' },
+  { id: 'city', name: 'Ashfall City', x: POI.city.x, z: POI.city.z, kind: 'poi' },
 ]
 
 type PropKind =
@@ -36,6 +36,8 @@ type PropKind =
   | 'ruinColumn' | 'tent' | 'sign' | 'lamp' | 'satellite' | 'bus' | 'watchtower' | 'gasCanopy'
 
 type Collider = { r: number } | { hx: number; hz: number }
+
+type ColliderRef = { shape: 'circle'; id: number; disabled?: boolean } | { shape: 'box'; id: number; disabled?: boolean }
 
 type Def = {
   geo: THREE.BufferGeometry[]
@@ -48,7 +50,7 @@ type Def = {
   shoot?: boolean
 }
 
-type Placement = { x: number; y: number; z: number; yaw: number; scale: number }
+type Placement = { x: number; y: number; z: number; yaw: number; scale: number; collider?: ColliderRef }
 
 type Instance = {
   kind: PropKind
@@ -60,6 +62,7 @@ type Instance = {
   scale: number
   loose: 0 | 1 | 2
   state: 0 | 1 | 2 // static, flying, broken
+  collider?: ColliderRef
   vel: THREE.Vector3
   ang: THREE.Vector3
   age: number
@@ -131,6 +134,7 @@ export class World {
   readonly landmarks = LANDMARKS
   private readonly defs = defs()
   private readonly placements = new Map<PropKind, Placement[]>()
+  private readonly registeredPlacements = new WeakSet<Placement>()
   private readonly instances: Instance[] = []
   private readonly vegMeshes = new Map<PropKind, THREE.InstancedMesh[]>()
   private readonly active = new Set<Instance>()
@@ -244,9 +248,13 @@ export class World {
 
   build(): void {
     this.scatterWild()
+    this.registerPlacementColliders()
     this.buildCity()
+    this.registerPlacementColliders()
     this.buildLandmarks()
+    this.registerPlacementColliders()
     this.buildCabins()
+    this.registerPlacementColliders()
     this.buildInstances()
     this.upgradeTrees()
     this.buildGrass()
@@ -312,6 +320,22 @@ export class World {
     list.push({ x, y: y ?? this.terrain.surfaceAt(x, z), z, yaw, scale })
   }
 
+  /** Register each prop footprint once, including props added after wild scattering. */
+  private registerPlacementColliders(): void {
+    for (const [kind, list] of this.placements) {
+      const collider = this.defs[kind]?.collider
+      if (!collider) continue
+      for (const p of list) {
+        if (this.registeredPlacements.has(p)) continue
+        this.registeredPlacements.add(p)
+        const shape = collider(p.scale)
+        if (!shape) continue
+        if ('r' in shape) p.collider = { shape: 'circle', id: this.colliders.add(p.x, p.z, shape.r) }
+        else p.collider = { shape: 'box', id: this.colliders.addBox(p.x, p.z, shape.hx, shape.hz, p.yaw) }
+      }
+    }
+  }
+
   /** 依生物群系權重撒出植被與道具。 */
   private scatterWild(): void {
     const r = rng(90210)
@@ -365,17 +389,6 @@ export class World {
         if (w.desert < 0.5 && k > 0.2 && k < 0.5 && r() < 0.55) { this.add('grass', x, z, r() * Math.PI * 2, 0.8 + r() * 0.7); continue }
         // 湖岸蘆葦
         if (h < 2.2 && h > 0.4 && r() < 0.4) this.add('reed', x, z, r() * Math.PI * 2, 0.8 + r() * 0.6)
-      }
-    }
-    // 靜態大型道具的碰撞
-    for (const [kind, list] of this.placements) {
-      const def = this.defs[kind]
-      if (!def.collider) continue
-      for (const p of list) {
-        const c = def.collider(p.scale)
-        if (!c) continue
-        if ('r' in c) this.colliders.add(p.x, p.z, c.r)
-        else this.colliders.addBox(p.x, p.z, c.hx, c.hz)
       }
     }
   }
@@ -519,7 +532,7 @@ export class World {
       const light = new THREE.PointLight(s.accent, 22, 22, 2)
       light.position.set(s.x + Math.sin(s.yaw) * 4.5, y + 3.4, s.z + Math.cos(s.yaw) * 4.5)
       this.group.add(light)
-      this.colliders.addBox(s.x, s.z, 3.6, 2.6)
+      this.colliders.addBox(s.x, s.z, 3.6, 2.6, s.yaw)
       this.shops.push({ def: s, mesh: g, pos: new THREE.Vector3(s.x, y, s.z) })
       this.lootSpots.push(new THREE.Vector3(s.x + Math.cos(s.yaw) * 7, y, s.z - Math.sin(s.yaw) * 7))
     }
@@ -562,6 +575,7 @@ export class World {
     this.add('crate', POI.spawn.x + 4.5, POI.spawn.z + 2.5, 0.3)
     this.add('barrel', POI.spawn.x + 5.5, POI.spawn.z + 0.8, 0.2)
     this.add('sandbags', POI.spawn.x + 3, POI.spawn.z - 5, 0.1)
+    this.registerPlacementColliders()
     // 沿著道路散布廢車與路障，讓旅途有掩體
     const r = rng(5150)
     for (let i = 0; i < 70; i += 1) {
@@ -615,7 +629,7 @@ export class World {
           if (def.loose || def.shoot) {
             const inst: Instance = {
               kind, mesh, index: i, base: _m.clone(), pos: new THREE.Vector3(p.x, p.y, p.z), quat: q, scale: p.scale,
-              loose: def.loose ?? 0, state: 0, vel: new THREE.Vector3(), ang: new THREE.Vector3(), age: 0,
+              loose: def.loose ?? 0, state: 0, collider: p.collider, vel: new THREE.Vector3(), ang: new THREE.Vector3(), age: 0,
               r: Math.max(0.6, Math.max(bb.max.x, -bb.min.x, bb.max.z, -bb.min.z) * p.scale * 0.6),
               h: Math.max(1.2, (bb.max.y - bb.min.y) * p.scale),
             }
@@ -884,6 +898,8 @@ export class World {
       const dir = _v.copy(inst.pos).sub(point)
       dir.y = Math.abs(dir.y) + 0.8
       dir.normalize()
+      this.disableInstanceCollider(inst)
+      inst.state = 1
       inst.vel.copy(dir).multiplyScalar((6 + 14 * k) * power)
       inst.ang.set((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5)
       inst.age = 0
@@ -892,10 +908,19 @@ export class World {
   }
 
   private kill(inst: Instance): void {
+    this.disableInstanceCollider(inst)
     inst.state = 2
     _m.makeScale(0, 0, 0)
     this.setInstMatrix(inst, _m)
     this.active.delete(inst)
+  }
+
+  private disableInstanceCollider(inst: Instance): void {
+    const collider = inst.collider
+    if (!collider || collider.disabled) return
+    if (collider.shape === 'circle') this.colliders.disable(collider.id)
+    else this.colliders.disableBox(collider.id)
+    collider.disabled = true
   }
 
   /** 從射線命中找出最近的可擊中物件（殭屍由呼叫方另行測試）。 */
@@ -973,13 +998,24 @@ export class World {
       for (const id of arr) {
         if (visited.has(id)) continue
         visited.add(id)
+        if (!c.boxActive[id]) continue
         const hx = c.bhx[id]
         const hz = c.bhz[id]
-        const t = rayAabb(origin, dir, c.bxs[id], 0, c.bzs[id], hx, 60, hz)
+        const yaw = c.byaw[id]
+        const co = Math.cos(yaw)
+        const si = Math.sin(yaw)
+        const rx = origin.x - c.bxs[id]
+        const rz = origin.z - c.bzs[id]
+        const localOrigin = new THREE.Vector3(co * rx - si * rz, origin.y, si * rx + co * rz)
+        const localDir = new THREE.Vector3(co * dir.x - si * dir.z, dir.y, si * dir.x + co * dir.z)
+        const t = rayAabb(localOrigin, localDir, 0, 0, 0, hx, 60, hz)
         if (t !== null && t < maxDist && (!best || t < best.t)) {
+          const lp = localOrigin.clone().addScaledVector(localDir, t)
+          let nx = Math.abs(lp.x) > hx - 0.05 ? Math.sign(lp.x) : 0
+          let nz = Math.abs(lp.z) > hz - 0.05 ? Math.sign(lp.z) : 0
+          if (Math.abs(nx) + Math.abs(nz) === 0) nx = 1
           const p = origin.clone().addScaledVector(dir, t)
-          const n = new THREE.Vector3(Math.abs(p.x - c.bxs[id]) > hx - 0.05 ? Math.sign(p.x - c.bxs[id]) : 0, 0, Math.abs(p.z - c.bzs[id]) > hz - 0.05 ? Math.sign(p.z - c.bzs[id]) : 0)
-          if (n.lengthSq() < 0.1) n.set(0, 1, 0)
+          const n = new THREE.Vector3(co * nx + si * nz, 0, -si * nx + co * nz)
           best = { t, point: p, normal: n }
         }
       }

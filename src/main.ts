@@ -19,7 +19,7 @@ async function boot(): Promise<void> {
   new TouchControls(uiRoot, input, () => game.mode === 'playing')
   ui.syncSettings(save.data)
   ui.setScreen('boot')
-  ui.setBootProgress(0.02, '正在點亮夜色…')
+  ui.setBootProgress(0.02, 'IGNITING THE NIGHT…')
 
   await game.load((f, label) => ui.setBootProgress(f, label))
   game.applySettings()

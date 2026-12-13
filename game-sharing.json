@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "title": "夜嚎荒原",
-  "description": "第一人稱、開放世界的殭屍生存遊戲。永遠的雨夜裡自由探索森林、湖泊、山脈與廢城，蒐集十種武器、和商店交易、獵殺四種殭屍，並在沉沒競技場挑戰守夜者。沒有任務，只有活下去。",
+  "title": "Nightwail Wastes",
+  "description": "An open-world, first-person zombie survival game. Explore forests, lakes, mountains, and a ruined city beneath an endless rain-soaked night. Collect ten weapons, trade at outposts, hunt four infected types, and challenge the Warden in the Sunken Arena. No missions. Just survive.",
   "defaultCaptions": {
-    "x": "夜嚎荒原：永遠的雨夜、開放世界的殭屍生存。十種武器、四種殭屍、商店交易與守夜者 Boss——沒有任務，只有活下去。",
-    "facebook": "《夜嚎荒原》是一款第一人稱開放世界殭屍生存遊戲。暴雨不會停，夜晚不會結束；在森林、湖泊、山脈與廢城之間自由探索，蒐集武器、和商店交易，並挑戰沉沒競技場的守夜者。",
-    "reddit": "夜嚎荒原（Nightwail Wastes）— 永遠停在雨夜的開放世界殭屍生存遊戲。第一人稱、十種武器、四種殭屍、商店與背包、大地圖探索，還有血量 4200 的守夜者 Boss。沒有主線任務，只有活下去。",
-    "discord": "**夜嚎荒原** — 永遠的雨夜、開放世界殭屍生存。第一人稱探索森林、湖泊、山脈與廢城，十種武器、四種殭屍、商店交易與守夜者 Boss。沒有任務，只有活下去。"
+    "x": "Nightwail Wastes — open-world zombie survival beneath an endless rain-soaked night. Ten weapons, four infected types, outpost trading, and the Warden. No missions. Just survive.",
+    "facebook": "Nightwail Wastes is a first-person open-world zombie survival game. The rain never stops and the night never ends. Explore forests, lakes, mountains, and a ruined city, scavenge weapons, trade at outposts, and challenge the Warden of the Sunken Arena.",
+    "reddit": "Nightwail Wastes — an open-world zombie survival game trapped in an endless storm. First-person combat, ten weapons, four infected types, outposts, inventory, and a 4,200-HP Warden in the Sunken Arena. No campaign. Just survive.",
+    "discord": "**Nightwail Wastes** — open-world zombie survival in an endless rain-soaked night. Explore forests, lakes, mountains, and a ruined city; scavenge ten weapons, face four infected types, trade at outposts, and challenge the Warden. No missions. Just survive."
   },
   "assets": {
     "og": "assets/share/og.png",

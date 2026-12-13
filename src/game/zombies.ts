@@ -6,6 +6,7 @@ import type { Audio } from '../engine/audio'
 import type { Player } from './player'
 import type { EnemyHit, EnemyRef } from './weapons'
 import { clamp } from './noise'
+import { resolveCircleAgainstCircles } from './colliders'
 import { assets } from '../engine/assets'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { mergeZombieMeshes, ZombieAnimator } from './zombieModel'
@@ -289,6 +290,7 @@ export class Zombies {
           if (Math.abs(x) > 330 || Math.abs(z) > 330) continue
           const h = this.world.terrain.surfaceAt(x, z)
           if (h < 0.2) continue
+          if (!this.world.colliders.clear(x, z, 0.5)) continue
           if (this.world.colliders.blockedAt(x, z, h, 1.8)) continue
           const kind = this.pickKind(density)
           this.spawnAt(x, z, kind)
@@ -321,6 +323,28 @@ export class Zombies {
     }
     this.list = this.list.filter(z => z.deadT < 99)
     this.updateFire(dt)
+  }
+
+  /** Keep the player outside every living zombie after their movement step. */
+  resolvePlayerCollision(player: Player): void {
+    const bodies = this.list
+      .filter(z => z.state !== 'dead')
+      .map(z => ({ x: z.pos.x, z: z.pos.z, radius: z.radius }))
+    if (!bodies.length) return
+
+    let x = player.pos.x
+    let z = player.pos.z
+    for (let pass = 0; pass < 8; pass += 1) {
+      const staticResult = this.world.colliders.resolve(x, z, player.radius)
+      const actorResult = resolveCircleAgainstCircles(staticResult.x, staticResult.z, player.radius, bodies)
+      const moved = Math.hypot(actorResult.x - x, actorResult.z - z)
+      x = actorResult.x
+      z = actorResult.z
+      if (moved < 1e-3) break
+    }
+    const safe = this.world.colliders.resolve(x, z, player.radius)
+    player.pos.x = safe.x
+    player.pos.z = safe.z
   }
 
   private pickKind(density: number): ZombieKind {
