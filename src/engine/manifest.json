@@ -1,5 +1,8 @@
 {
   "boot": [
+    "/manus-storage/public/game/sha256/da2eb3a3e2a638c599d9590af011282756ff2a9b96338a4de9b246e589f5a676.glb",
+    "/manus-storage/public/game/sha256/0cf8dc622e4e3f124fac0051536618b84fb0a158ecd258cf5e40b1dabc2d7d30.glb",
+    "/manus-storage/public/game/sha256/68e2f789c4409a034d0db0fa528bd9eadd274b66e786757171c0d9ccdf02e14e.glb",
     "/models/hunter-t0.glb",
     "/models/hunter-anims.glb",
     "/models/w-club.glb",

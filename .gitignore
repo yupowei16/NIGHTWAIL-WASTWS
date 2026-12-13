@@ -6,3 +6,7 @@ shots/
 /assets/share/favicon.png
 /assets/share/og-bg.png
 /assets/share/og.png
+# Assets restored from assets.lock.json
+/assets/models/realistic-zombie-man.glb
+/assets/models/zombie-office-worker.glb
+/assets/models/zombie-woman-character.glb

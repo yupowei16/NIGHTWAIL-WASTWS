@@ -15,7 +15,12 @@ import MANIFEST_JSON from './manifest.json'
  */
 export type Stage = 'boot' | 'coast' | 'highlands' | 'caldera'
 
-const M = (n: string) => `/models/${n}.glb`
+const ZOMBIE_MODELS: Record<string, string> = {
+  'realistic-zombie-man': '/manus-storage/public/game/sha256/da2eb3a3e2a638c599d9590af011282756ff2a9b96338a4de9b246e589f5a676.glb',
+  'zombie-office-worker': '/manus-storage/public/game/sha256/0cf8dc622e4e3f124fac0051536618b84fb0a158ecd258cf5e40b1dabc2d7d30.glb',
+  'zombie-woman-character': '/manus-storage/public/game/sha256/68e2f789c4409a034d0db0fa528bd9eadd274b66e786757171c0d9ccdf02e14e.glb',
+}
+const M = (n: string) => ZOMBIE_MODELS[n] ?? `/models/${n}.glb`
 const S = (n: string) => `/audio/sfx/${n}.mp3`
 const L = (n: string) => `/audio/layers/${n}.mp3`
 const A = (n: string) => `/audio/amb/${n}.mp3`
@@ -162,7 +167,16 @@ export class Assets {
   }
 
   gltf(name: string): GLTF | undefined { return this.get<GLTF>(M(name)) }
-  onGltf(name: string, cb: (g: GLTF) => void): void { this.onReady<GLTF>(M(name), cb) }
+  onGltf(name: string, cb: (g: GLTF) => void): void {
+    const url = M(name)
+    const entry = this.entry(url)
+    const value = this.get<GLTF>(url)
+    if (value !== undefined) { cb(value); return }
+    entry.waiters.push(cb as (value: unknown) => void)
+    // Required enemy models bypass the optional audio/VFX streaming queue, which can keep
+    // inserting work ahead of GLBs indefinitely. fetchOne still deduplicates by entry state.
+    if (entry.state === 'idle') void this.fetchOne(url)
+  }
   texture(name: string): THREE.Texture | undefined { return this.get<THREE.Texture>(T(name)) }
   sound(url: string): AudioBuffer | undefined { return this.get<AudioBuffer>(url) }
 }

@@ -6,8 +6,17 @@ import type { Audio } from '../engine/audio'
 import type { Player } from './player'
 import type { EnemyHit, EnemyRef } from './weapons'
 import { clamp } from './noise'
+import { assets } from '../engine/assets'
 
 type Part = { pivot: THREE.Group; mesh: THREE.Mesh }
+type ZombieParts = { torso: THREE.Mesh; head: THREE.Group; armL: Part; armR: Part; legL: Part; legR: Part }
+
+const MODEL_FOR_KIND: Record<ZombieKind, string> = {
+  walker: 'zombie-office-worker',
+  runner: 'zombie-woman-character',
+  brute: 'realistic-zombie-man',
+  bloater: 'zombie-office-worker',
+}
 
 export type Zombie = {
   id: number
@@ -15,7 +24,7 @@ export type Zombie = {
   def: ZombieDef
   root: THREE.Group
   mats: THREE.MeshStandardMaterial[]
-  parts: { torso: THREE.Mesh; head: THREE.Group; armL: Part; armR: Part; legL: Part; legR: Part }
+  parts?: ZombieParts
   pos: THREE.Vector3
   vel: THREE.Vector3
   yaw: number
@@ -67,8 +76,37 @@ function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, sx: number, sy: nu
   return m
 }
 
-/** 建立程序化人形殭屍：頭、軀幹、雙臂、雙腿都有可動樞軸。 */
-function buildBody(def: ZombieDef): { root: THREE.Group; mats: THREE.MeshStandardMaterial[]; parts: Zombie['parts'] } {
+/** 建立寫實 GLB 殭屍外觀；模型尚未就緒或載入失敗時使用可動程序化備援。 */
+function buildBody(def: ZombieDef, source?: THREE.Object3D): { root: THREE.Group; mats: THREE.MeshStandardMaterial[]; parts?: ZombieParts } {
+  if (source) {
+    const root = new THREE.Group()
+    const body = new THREE.Group()
+    body.add(source.clone(true))
+    root.add(body)
+    body.updateMatrixWorld(true)
+    const bounds = new THREE.Box3().setFromObject(body)
+    const size = bounds.getSize(new THREE.Vector3())
+    const center = bounds.getCenter(new THREE.Vector3())
+    const fit = 1.8 / Math.max(0.01, size.y)
+    body.scale.setScalar(fit)
+    body.position.set(-center.x * fit, -bounds.min.y * fit, -center.z * fit)
+    root.scale.setScalar(def.scale)
+    const mats: THREE.MeshStandardMaterial[] = []
+    body.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return
+      object.castShadow = true
+      object.receiveShadow = true
+      const materials = Array.isArray(object.material) ? object.material : [object.material]
+      const copies = materials.map(material => {
+        const copy = material.clone() as THREE.MeshStandardMaterial
+        if ('emissive' in copy) copy.emissive.set(0x000000)
+        mats.push(copy)
+        return copy
+      })
+      object.material = Array.isArray(object.material) ? copies : copies[0]
+    })
+    return { root, mats }
+  }
   const seed = Math.random()
   const skinMat = new THREE.MeshStandardMaterial({ color: tint(def.skin, (seed - 0.5) * 0.08), roughness: 0.85, metalness: 0 })
   const shirtMat = new THREE.MeshStandardMaterial({ color: tint(def.shirt, (seed - 0.5) * 0.06), roughness: 0.95 })
@@ -164,6 +202,7 @@ export class Zombies {
   private spawnT = 0
   private zoneT = 0
   private fireZones: FireZone[] = []
+  private readonly modelScenes = new Map<string, THREE.Object3D>()
   private callbacks: Callbacks
   /** 夜晚強度 0..1（由遊戲依時間與事件調整）。 */
   night = 1
@@ -172,6 +211,26 @@ export class Zombies {
     void player
     this.callbacks = callbacks
     world.scene.add(this.group)
+    for (const name of new Set(Object.values(MODEL_FOR_KIND))) {
+      assets.onGltf(name, gltf => {
+        this.modelScenes.set(name, gltf.scene)
+        for (const zombie of this.list) {
+          if (MODEL_FOR_KIND[zombie.kind] === name && zombie.parts) this.installModel(zombie, gltf.scene)
+        }
+      })
+    }
+  }
+
+  private installModel(zombie: Zombie, source: THREE.Object3D): void {
+    const built = buildBody(zombie.def, source)
+    built.root.position.copy(zombie.root.position)
+    built.root.rotation.copy(zombie.root.rotation)
+    this.group.remove(zombie.root)
+    this.group.add(built.root)
+    for (const material of zombie.mats) material.dispose()
+    zombie.root = built.root
+    zombie.mats = built.mats
+    zombie.parts = built.parts
   }
 
   get aliveCount(): number {
@@ -182,7 +241,7 @@ export class Zombies {
 
   spawnAt(x: number, z: number, kind: ZombieKind): Zombie {
     const def = ZOMBIES[kind]
-    const built = buildBody(def)
+    const built = buildBody(def, this.modelScenes.get(MODEL_FOR_KIND[kind]))
     const y = this.world.terrain.surfaceAt(x, z)
     built.root.position.set(x, y, z)
     this.group.add(built.root)
@@ -413,6 +472,13 @@ export class Zombies {
     const s = Math.sin(z.phase)
     const amp = moving ? clamp(speed / 3, 0.25, 1) : 0.08
     const p = z.parts
+    if (!p) {
+      z.root.position.y = z.pos.y + (moving ? Math.abs(s) * 0.035 : Math.sin(z.phase + z.seed) * 0.012)
+      z.root.rotation.x = z.state === 'chase' ? 0.08 : z.state === 'attack' ? -0.12 : z.state === 'stagger' ? -0.25 : 0
+      if (z.state === 'stagger') z.root.rotation.z = Math.sin(z.phase * 3) * 0.06
+      else z.root.rotation.z *= 0.9
+      return
+    }
     p.legL.pivot.rotation.x = s * 0.55 * amp
     p.legR.pivot.rotation.x = -s * 0.55 * amp
     let armX = -0.1

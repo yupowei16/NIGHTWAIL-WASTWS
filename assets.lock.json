@@ -1,13 +1,42 @@
 {
   "version": 2,
   "groups": {
+    "models": {
+      "name": "Models",
+      "order": 20
+    },
     "share": {
       "name": "Share",
       "order": 10
+    },
+    "zombie-enemies": {
+      "name": "Zombie Enemies",
+      "order": 30
     }
   },
   "bundles": {},
   "assets": {
+    "assets/models/realistic-zombie-man.glb": {
+      "path": "/manus-storage/public/game/sha256/da2eb3a3e2a638c599d9590af011282756ff2a9b96338a4de9b246e589f5a676.glb",
+      "sha256": "sha256:da2eb3a3e2a638c599d9590af011282756ff2a9b96338a4de9b246e589f5a676",
+      "size": 1518340,
+      "assetType": "model",
+      "groupId": "zombie-enemies"
+    },
+    "assets/models/zombie-office-worker.glb": {
+      "path": "/manus-storage/public/game/sha256/0cf8dc622e4e3f124fac0051536618b84fb0a158ecd258cf5e40b1dabc2d7d30.glb",
+      "sha256": "sha256:0cf8dc622e4e3f124fac0051536618b84fb0a158ecd258cf5e40b1dabc2d7d30",
+      "size": 1626780,
+      "assetType": "model",
+      "groupId": "zombie-enemies"
+    },
+    "assets/models/zombie-woman-character.glb": {
+      "path": "/manus-storage/public/game/sha256/68e2f789c4409a034d0db0fa528bd9eadd274b66e786757171c0d9ccdf02e14e.glb",
+      "sha256": "sha256:68e2f789c4409a034d0db0fa528bd9eadd274b66e786757171c0d9ccdf02e14e",
+      "size": 1933484,
+      "assetType": "model",
+      "groupId": "zombie-enemies"
+    },
     "assets/share/favicon.png": {
       "path": "/manus-storage/public/game/sha256/b97882d3a4fd4b73f33c755b37de460dfe831ef045cc252c63fb3d947d1c8506.png",
       "sha256": "sha256:b97882d3a4fd4b73f33c755b37de460dfe831ef045cc252c63fb3d947d1c8506",
