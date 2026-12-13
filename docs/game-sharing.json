@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 2,
+  "publicationOrigin": "https://nightwail-l3jpvrgg.manus.game",
+  "title": "Nightwail Wastes",
+  "description": "An open-world, first-person zombie survival game. Explore forests, lakes, mountains, and a ruined city beneath an endless rain-soaked night. Collect ten weapons, trade at outposts, hunt four infected types, and challenge the Warden in the Sunken Arena. No missions. Just survive.",
+  "defaultCaptions": {
+    "x": "Nightwail Wastes — open-world zombie survival beneath an endless rain-soaked night. Ten weapons, four infected types, outpost trading, and the Warden. No missions. Just survive.",
+    "facebook": "Nightwail Wastes is a first-person open-world zombie survival game. The rain never stops and the night never ends. Explore forests, lakes, mountains, and a ruined city, scavenge weapons, trade at outposts, and challenge the Warden of the Sunken Arena.",
+    "reddit": "Nightwail Wastes — an open-world zombie survival game trapped in an endless storm. First-person combat, ten weapons, four infected types, outposts, inventory, and a 4,200-HP Warden in the Sunken Arena. No campaign. Just survive.",
+    "discord": "**Nightwail Wastes** — open-world zombie survival in an endless rain-soaked night. Explore forests, lakes, mountains, and a ruined city; scavenge ten weapons, face four infected types, trade at outposts, and challenge the Warden. No missions. Just survive."
+  },
+  "assets": {
+    "og": {
+      "digest": "sha256:48cc7ba4420dc243bcaaf3284f0894a7ba3891a1406a0cfcc4c2b2863891d414",
+      "path": "share/48cc7ba4420dc243bcaaf3284f0894a7ba3891a1406a0cfcc4c2b2863891d414.png",
+      "mime": "image/png",
+      "width": 1200,
+      "height": 630,
+      "sizeBytes": 924031,
+      "sourcePath": "assets/share/og.png"
+    },
+    "favicon": {
+      "digest": "sha256:b97882d3a4fd4b73f33c755b37de460dfe831ef045cc252c63fb3d947d1c8506",
+      "path": "share/b97882d3a4fd4b73f33c755b37de460dfe831ef045cc252c63fb3d947d1c8506.png",
+      "mime": "image/png",
+      "width": 512,
+      "height": 512,
+      "sizeBytes": 41619,
+      "sourcePath": "assets/share/favicon.png"
+    }
+  }
+}
