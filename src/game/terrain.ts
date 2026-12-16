@@ -360,7 +360,6 @@ export class Terrain {
   /** True when a character standing at (x, z) is on valid footing. */
   walkable(x: number, z: number): boolean {
     if (Math.abs(x) > WORLD.half - 10 || Math.abs(z) > WORLD.half - 10) return false
-    if (this.isWater(x, z)) return false
     return true
   }
 
@@ -369,11 +368,12 @@ export class Terrain {
     if (!this.walkable(bx, bz)) return false
     const d = Math.hypot(bx - ax, bz - az)
     if (d < 1e-5) return true
-    const rise = this.heightAt(bx, bz) - this.heightAt(ax, az)
+    const fromHeight = this.surfaceAt(ax, az)
+    const rise = this.surfaceAt(bx, bz) - fromHeight
     if (rise <= 0) return true
     const lx = ax + ((bx - ax) / d) * 0.9
     const lz = az + ((bz - az) / d) * 0.9
-    const riseAhead = this.heightAt(lx, lz) - this.heightAt(ax, az)
+    const riseAhead = this.surfaceAt(lx, lz) - fromHeight
     return riseAhead / 0.9 <= WORLD.maxSlope && rise / d <= WORLD.maxSlope * 1.4
   }
 }

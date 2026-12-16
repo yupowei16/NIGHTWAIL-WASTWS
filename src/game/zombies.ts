@@ -192,6 +192,31 @@ function raySphere(o: THREE.Vector3, d: THREE.Vector3, c: THREE.Vector3, r: numb
   return t >= 0 ? t : null
 }
 
+/** Find a nearby open spawn point instead of placing an actor inside a solid prop. */
+export function findSafeZombieSpawnPosition(
+  x: number,
+  z: number,
+  radius: number,
+  isSafe: (x: number, z: number) => boolean,
+  maxDistance = 12,
+): { x: number; z: number } | null {
+  if (isSafe(x, z)) return { x, z }
+  const spacing = Math.max(1.2, radius * 2.4)
+  const rings = Math.ceil(maxDistance / spacing)
+  const directions = 16
+  for (let ring = 1; ring <= rings; ring += 1) {
+    const distance = Math.min(maxDistance, ring * spacing)
+    const phase = (ring % 2) * 0.5
+    for (let i = 0; i < directions; i += 1) {
+      const angle = ((i + phase) / directions) * Math.PI * 2
+      const candidateX = x + Math.cos(angle) * distance
+      const candidateZ = z + Math.sin(angle) * distance
+      if (isSafe(candidateX, candidateZ)) return { x: candidateX, z: candidateZ }
+    }
+  }
+  return null
+}
+
 type FireZone = { p: THREE.Vector3; r: number; dps: number; t: number; max: number }
 
 /** 殭屍群：AI、生成、受擊、掉落、燃燒區域。 */
@@ -248,8 +273,23 @@ export class Zombies {
     return n
   }
 
-  spawnAt(x: number, z: number, kind: ZombieKind): Zombie {
+  spawnAt(x: number, z: number, kind: ZombieKind): Zombie | null {
     const def = ZOMBIES[kind]
+    const radius = 0.38 * def.scale
+    const spawn = findSafeZombieSpawnPosition(x, z, radius, (cx, cz) => {
+      const terrain = this.world.terrain
+      if (!terrain.walkable(cx, cz) || terrain.isWater(cx, cz) || terrain.surfaceAt(cx, cz) < 0.2) return false
+      if (!this.world.colliders.clear(cx, cz, radius)) return false
+      for (const other of this.list) {
+        if (other.state === 'dead') continue
+        const min = radius + other.radius + 0.25
+        if ((cx - other.pos.x) ** 2 + (cz - other.pos.z) ** 2 < min * min) return false
+      }
+      return true
+    })
+    if (!spawn) return null
+    x = spawn.x
+    z = spawn.z
     const built = buildBody(def, this.detailed?.scene)
     const y = this.world.terrain.surfaceAt(x, z)
     built.root.position.set(x, y, z)
@@ -259,7 +299,7 @@ export class Zombies {
       pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(), yaw: Math.random() * Math.PI * 2,
       hp: def.hp, maxHp: def.hp, state: 'wander', timer: 2 + Math.random() * 4, phase: Math.random() * 6,
       attackT: 0, stagger: 0, flash: 0, burning: 0, aggro: 0, deadT: 0, seed: Math.random() * 100,
-      radius: 0.38 * def.scale, height: 1.9 * def.scale, home: new THREE.Vector3(x, y, z),
+      radius, height: 1.9 * def.scale, home: new THREE.Vector3(x, y, z),
       target: new THREE.Vector3(x, y, z), hitHeadY: 1.66 * def.scale, hitBodyY: 1.1 * def.scale, lastRoar: 0, wanderPause: false,
     }
     if (this.detailed) {
@@ -293,8 +333,7 @@ export class Zombies {
           if (!this.world.colliders.clear(x, z, 0.5)) continue
           if (this.world.colliders.blockedAt(x, z, h, 1.8)) continue
           const kind = this.pickKind(density)
-          this.spawnAt(x, z, kind)
-          break
+          if (this.spawnAt(x, z, kind)) break
         }
       }
     }
@@ -482,17 +521,20 @@ export class Zombies {
       moveZ /= ml
     }
     // 擊退速度
-    z.pos.x += (moveX * speed + z.vel.x) * dt
-    z.pos.z += (moveZ * speed + z.vel.z) * dt
+    const stepX = (moveX * speed + z.vel.x) * dt
+    const stepZ = (moveZ * speed + z.vel.z) * dt
+    const moved = this.world.colliders.moveCircle(z.pos.x, z.pos.z, stepX, stepZ, z.radius)
+    z.pos.x = moved.x
+    z.pos.z = moved.z
     z.vel.multiplyScalar(Math.exp(-dt * 5))
-    const resolved = this.world.colliders.resolve(z.pos.x, z.pos.z, z.radius)
-    z.pos.x = resolved.x
-    z.pos.z = resolved.z
     const ground = this.world.terrain.surfaceAt(z.pos.x, z.pos.z)
     if (ground < 0.2) {
       // 水域：退回並轉向
       z.pos.x -= moveX * speed * dt
       z.pos.z -= moveZ * speed * dt
+      const safe = this.world.colliders.resolve(z.pos.x, z.pos.z, z.radius)
+      z.pos.x = safe.x
+      z.pos.z = safe.z
     }
     z.pos.y = ground
     // 面向移動方向或玩家

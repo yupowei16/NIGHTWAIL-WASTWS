@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BOSS_ARENA, CITY, POI, REGION_NAMES, Terrain, WORLD } from '../src/game/terrain'
 import { AMMO_CAP, AMMO_ORDER, AMMO_PRICE, BOSS, ITEMS, WEAPONS, WEAPON_ORDER, ZOMBIES } from '../src/game/data'
-import { mapArrowRotation } from '../src/game/map'
+import { bigMapTransform, mapArrowRotation, projectBigMapPoint } from '../src/game/map'
 
 const t = new Terrain()
 
@@ -36,6 +36,15 @@ describe('地形高度場', () => {
     expect(t.heightAt(-(WORLD.half - 2), 0)).toBeGreaterThan(30)
   })
 
+  it('湖面可步行，且水面移動使用固定海平面高度', () => {
+    const x = POI.lake.x + 30
+    const z = POI.lake.z
+    expect(t.isWater(x, z)).toBe(true)
+    expect(t.walkable(x, z)).toBe(true)
+    expect(t.canStep(x, z, x + 1, z)).toBe(true)
+    expect(t.surfaceAt(x, z)).toBe(WORLD.sea)
+  })
+
   it('Boss 競技場地面平坦', () => {
     const a = t.heightAt(BOSS_ARENA.x, BOSS_ARENA.z)
     const b = t.heightAt(BOSS_ARENA.x + BOSS_ARENA.radius * 0.6, BOSS_ARENA.z)
@@ -66,6 +75,21 @@ describe('地圖玩家箭頭方向', () => {
   it('yaw=−π/2 朝東，地圖箭頭朝右', () => {
     expect(arrowVector(-Math.PI / 2)[0]).toBeCloseTo(1)
     expect(arrowVector(-Math.PI / 2)[1]).toBeCloseTo(0)
+  })
+
+  it('大地圖底圖填滿世界範圍，玩家與地標共用同一投影', () => {
+    const transform = bigMapTransform(800, 600, 70, -20)
+    const player = projectBigMapPoint(70, -20, transform)
+    const northWest = projectBigMapPoint(-WORLD.half, -WORLD.half, transform)
+    const southEast = projectBigMapPoint(WORLD.half, WORLD.half, transform)
+
+    expect(player.x).toBeCloseTo(400)
+    expect(player.y).toBeCloseTo(300)
+    expect(northWest.x).toBeCloseTo(transform.worldX)
+    expect(northWest.y).toBeCloseTo(transform.worldY)
+    expect(southEast.x - northWest.x).toBeCloseTo(transform.worldSize)
+    expect(southEast.y - northWest.y).toBeCloseTo(transform.worldSize)
+    expect(transform.worldSize).toBeCloseTo(600)
   })
 })
 

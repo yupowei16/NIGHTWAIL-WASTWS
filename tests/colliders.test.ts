@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Colliders, resolveCircleAgainstCircles } from '../src/game/colliders'
+import { findSafeZombieSpawnPosition } from '../src/game/zombies'
 
 describe('oriented prop colliders', () => {
   it('uses a rotated footprint rather than its oversized axis-aligned bounds', () => {
@@ -18,6 +19,38 @@ describe('oriented prop colliders', () => {
     colliders.disableBox(id)
     expect(colliders.clear(0, 0, 0.2)).toBe(true)
     expect(colliders.resolve(0, 0, 0.2).hit).toBe(false)
+  })
+
+  it('sweeps a fast moving zombie circle so it cannot tunnel through a narrow barrier', () => {
+    const colliders = new Colliders()
+    colliders.addBox(0, 0, 0.12, 3)
+
+    const moved = colliders.moveCircle(-3, 0, 6, 0, 0.4)
+
+    expect(moved.hit).toBe(true)
+    expect(moved.x).toBeLessThan(0)
+    expect(Math.abs(moved.x)).toBeGreaterThanOrEqual(0.12 + 0.4)
+    expect(colliders.clear(moved.x, moved.z, 0.4)).toBe(true)
+  })
+
+  it('pushes a circle out when it starts exactly at the center of a round prop', () => {
+    const colliders = new Colliders()
+    colliders.add(0, 0, 1)
+
+    const moved = colliders.resolve(0, 0, 0.4)
+
+    expect(moved.hit).toBe(true)
+    expect(colliders.clear(moved.x, moved.z, 0.4)).toBe(true)
+  })
+
+  it('relocates a zombie spawn away from an occupied prop footprint', () => {
+    const colliders = new Colliders()
+    colliders.addBox(0, 0, 2, 2)
+
+    const spawn = findSafeZombieSpawnPosition(0, 0, 0.5, (x, z) => colliders.clear(x, z, 0.5), 6)
+
+    expect(spawn).not.toBeNull()
+    expect(colliders.clear(spawn!.x, spawn!.z, 0.5)).toBe(true)
   })
 })
 

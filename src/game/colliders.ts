@@ -6,6 +6,7 @@ export class Colliders {
   private readonly cell = 8
   private readonly grid = new Map<number, number[]>()
   private readonly boxGrid = new Map<number, number[]>()
+  private readonly motionScratch = { x: 0, z: 0, hit: false }
   readonly xs: number[] = []
   readonly zs: number[] = []
   readonly rs: number[] = []
@@ -96,9 +97,12 @@ export class Colliders {
           const dz = out.z - this.zs[id]
           const d2 = dx * dx + dz * dz
           if (d2 >= r * r) continue
-          const d = Math.sqrt(d2) || 1e-4
-          out.x = this.xs[id] + (dx / d) * (r + 1e-3)
-          out.z = this.zs[id] + (dz / d) * (r + 1e-3)
+          const d = Math.sqrt(d2)
+          const angle = id * 2.399963229728653
+          const nx = d > 1e-5 ? dx / d : Math.cos(angle)
+          const nz = d > 1e-5 ? dz / d : Math.sin(angle)
+          out.x = this.xs[id] + nx * (r + 1e-3)
+          out.z = this.zs[id] + nz * (r + 1e-3)
           out.hit = true
         }
       }
@@ -144,6 +148,28 @@ export class Colliders {
       }
       if (!changed) break
     }
+    return out
+  }
+
+  /** Move a circle through short resolved steps so fast actors cannot tunnel through props. */
+  moveCircle(x: number, z: number, dx: number, dz: number, radius: number, out = { x: 0, z: 0, hit: false }): { x: number; z: number; hit: boolean } {
+    const distance = Math.hypot(dx, dz)
+    const maxStep = Math.max(0.08, Math.min(radius * 0.5, this.cell * 0.25))
+    const steps = Math.max(1, Math.ceil(distance / maxStep))
+    const stepX = dx / steps
+    const stepZ = dz / steps
+    let currentX = x
+    let currentZ = z
+    let hit = false
+    for (let i = 0; i < steps; i += 1) {
+      const result = this.resolve(currentX + stepX, currentZ + stepZ, radius, this.motionScratch)
+      currentX = result.x
+      currentZ = result.z
+      hit ||= result.hit
+    }
+    out.x = currentX
+    out.z = currentZ
+    out.hit = hit
     return out
   }
 

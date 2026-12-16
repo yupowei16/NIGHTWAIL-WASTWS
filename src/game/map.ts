@@ -10,6 +10,35 @@ export function mapArrowRotation(yaw: number): number {
   return -yaw
 }
 
+export type BigMapTransform = Readonly<{
+  scale: number
+  offsetX: number
+  offsetY: number
+  worldX: number
+  worldY: number
+  worldSize: number
+}>
+
+/** One world-to-screen transform shared by terrain, fog, borders and map markers. */
+export function bigMapTransform(w: number, h: number, px: number, pz: number): BigMapTransform {
+  const span = WORLD.half * 2
+  const scale = Math.min(w, h) / span
+  const offsetX = w / 2 - px * scale
+  const offsetY = h / 2 - pz * scale
+  return {
+    scale,
+    offsetX,
+    offsetY,
+    worldX: offsetX - WORLD.half * scale,
+    worldY: offsetY - WORLD.half * scale,
+    worldSize: span * scale,
+  }
+}
+
+export function projectBigMapPoint(x: number, z: number, transform: BigMapTransform): { x: number; y: number } {
+  return { x: x * transform.scale + transform.offsetX, y: z * transform.scale + transform.offsetY }
+}
+
 /** 世界地圖：預先烘焙地形色圖、探索迷霧、小地圖與大地圖繪製。 */
 export class GameMap {
   readonly base: HTMLCanvasElement
@@ -189,23 +218,19 @@ export class GameMap {
     ctx.clearRect(0, 0, w, h)
     ctx.fillStyle = '#07090d'
     ctx.fillRect(0, 0, w, h)
-    const span = WORLD.half * 2
-    const scale = Math.min(w, h) / span
-    const ox = w / 2 - px * scale
-    const oy = h / 2 - pz * scale
+    const transform = bigMapTransform(w, h, px, pz)
     ctx.imageSmoothingEnabled = true
-    ctx.drawImage(this.base, ox, oy, SIZE * scale, SIZE * scale)
+    ctx.drawImage(this.base, transform.worldX, transform.worldY, transform.worldSize, transform.worldSize)
     ctx.imageSmoothingEnabled = false
-    ctx.drawImage(this.fog, ox, oy, GRID * scale, GRID * scale)
+    ctx.drawImage(this.fog, transform.worldX, transform.worldY, transform.worldSize, transform.worldSize)
     ctx.imageSmoothingEnabled = true
     // 世界邊界
     ctx.strokeStyle = 'rgba(120,150,170,0.35)'
     ctx.lineWidth = 2
-    ctx.strokeRect(ox, oy, SIZE * scale, SIZE * scale)
+    ctx.strokeRect(transform.worldX, transform.worldY, transform.worldSize, transform.worldSize)
     ctx.textAlign = 'center'
     for (const l of landmarks) {
-      const x = l.x * scale + ox
-      const y = l.z * scale + oy
+      const { x, y } = projectBigMapPoint(l.x, l.z, transform)
       if (!this.exploredAt(l.x, l.z) && l.kind !== 'shop') continue
       const color = l.kind === 'boss' ? '#e05a3a' : l.kind === 'shop' ? '#f0c860' : '#8ad0f0'
       ctx.fillStyle = color
@@ -217,23 +242,20 @@ export class GameMap {
       ctx.fillText(l.name, x, y - 9)
     }
     if (bossAlive) {
-      const x = BOSS_ARENA.x * scale + ox
-      const y = BOSS_ARENA.z * scale + oy
+      const { x, y } = projectBigMapPoint(BOSS_ARENA.x, BOSS_ARENA.z, transform)
       ctx.strokeStyle = '#e05a3a'
       ctx.lineWidth = 1.5
       ctx.beginPath()
-      ctx.arc(x, y, BOSS_ARENA.radius * scale, 0, Math.PI * 2)
+      ctx.arc(x, y, BOSS_ARENA.radius * transform.scale, 0, Math.PI * 2)
       ctx.stroke()
     }
     for (const z of zombies) {
-      const x = z.x * scale + ox
-      const y = z.z * scale + oy
+      const { x, y } = projectBigMapPoint(z.x, z.z, transform)
       if (!this.exploredAt(z.x, z.z)) continue
       ctx.fillStyle = 'rgba(230,70,50,0.85)'
       ctx.fillRect(x - 1.5, y - 1.5, 3, 3)
     }
-    const x = px * scale + ox
-    const y = pz * scale + oy
+    const { x, y } = projectBigMapPoint(px, pz, transform)
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(mapArrowRotation(yaw))

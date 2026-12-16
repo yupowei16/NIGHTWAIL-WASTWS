@@ -73,7 +73,7 @@ export class Player {
     if (len > 1) { wx /= len; wz /= len }
     const moving = len > 0.01
     // 地形速度：上坡變慢、沙地略慢、柏油與道路較快。
-    const slope = t.slopeAt(this.pos.x, this.pos.z)
+    const slope = t.isWater(this.pos.x, this.pos.z) ? 0 : t.slopeAt(this.pos.x, this.pos.z)
     const w = t.weightsAt(this.pos.x, this.pos.z)
     const urban = t.urbanAt(this.pos.x, this.pos.z)
     const terrainFactor = (1 - Math.min(0.35, slope * 0.35)) * (1 + urban * 0.08 - w.desert * 0.12 - w.forest * 0.05 + t.trailAt(this.pos.x, this.pos.z) * 0.06)
@@ -115,8 +115,7 @@ export class Player {
       const r = this.colliders.resolve(nx, nz, this.radius)
       cx = r.x
       cz = r.z
-      if (t.isWater(cx, cz)) { cx = this.pos.x; cz = this.pos.z }
-      const slopeOk = t.slopeAt(cx, cz) < 1.4 || t.heightAt(cx, cz) <= t.heightAt(this.pos.x, this.pos.z)
+      const slopeOk = t.isWater(cx, cz) || t.slopeAt(cx, cz) < 1.4 || t.surfaceAt(cx, cz) <= t.surfaceAt(this.pos.x, this.pos.z)
       if (!slopeOk) { cx = this.pos.x; cz = this.pos.z }
     } else {
       // 撞牆：沿著坡面滑動一小步
