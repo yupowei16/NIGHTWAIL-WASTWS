@@ -110,7 +110,12 @@ export class Player {
     const nz = this.pos.z + this.vel.z * dt
     let cx = nx
     let cz = nz
-    const canMove = t.canStep(this.pos.x, this.pos.z, nx, nz)
+    // Treat both the submerged bed and the shoreline waterline as traversable.
+    // The terrain height field falls into a steep basin at the lake edge; applying
+    // the ordinary uphill slope limit there can trap actors at the water boundary.
+    const touchesWaterline = t.heightAt(this.pos.x, this.pos.z) <= WORLD.sea
+      || t.heightAt(nx, nz) <= WORLD.sea
+    const canMove = touchesWaterline ? t.walkable(nx, nz) : t.canStep(this.pos.x, this.pos.z, nx, nz)
     if (canMove) {
       const r = this.colliders.resolve(nx, nz, this.radius)
       cx = r.x

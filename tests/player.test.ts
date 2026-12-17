@@ -21,4 +21,19 @@ describe('player movement on water', () => {
     expect(player.grounded).toBe(true)
     expect(terrain.isWater(player.pos.x, player.pos.z)).toBe(true)
   })
+
+  it('can walk from the lake surface across the shoreline without getting trapped by the basin slope', () => {
+    const terrain = new Terrain()
+    const player = new Player(terrain, new Colliders())
+    player.teleport(POI.lake.x + 60, POI.lake.z)
+
+    expect(terrain.isWater(player.pos.x, player.pos.z)).toBe(true)
+    for (let i = 0; i < 1200; i += 1) {
+      player.update(1 / 60, { x: 1, y: 0 }, 0, { sprint: false, jump: false, weaponMove: 1, canSprint: false })
+    }
+
+    expect(player.pos.x).toBeGreaterThan(POI.lake.x + 100)
+    expect(player.pos.y).toBeGreaterThanOrEqual(WORLD.sea)
+    expect(player.grounded).toBe(true)
+  })
 })
