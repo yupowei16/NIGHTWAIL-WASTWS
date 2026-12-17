@@ -115,12 +115,17 @@ export class Player {
     // the ordinary uphill slope limit there can trap actors at the water boundary.
     const touchesWaterline = t.heightAt(this.pos.x, this.pos.z) <= WORLD.sea
       || t.heightAt(nx, nz) <= WORLD.sea
-    const canMove = touchesWaterline ? t.walkable(nx, nz) : t.canStep(this.pos.x, this.pos.z, nx, nz)
+    // The lake basin's steep outer shoulder starts above sea level. Include the whole
+    // basin transition, otherwise players can be stopped on dry land before reaching water.
+    const inLakeApproach = t.lakeDistance(this.pos.x, this.pos.z) <= 160
+      || t.lakeDistance(nx, nz) <= 160
+    const lakeTraversal = touchesWaterline || inLakeApproach
+    const canMove = lakeTraversal ? t.walkable(nx, nz) : t.canStep(this.pos.x, this.pos.z, nx, nz)
     if (canMove) {
       const r = this.colliders.resolve(nx, nz, this.radius)
       cx = r.x
       cz = r.z
-      const slopeOk = t.isWater(cx, cz) || t.slopeAt(cx, cz) < 1.4 || t.surfaceAt(cx, cz) <= t.surfaceAt(this.pos.x, this.pos.z)
+      const slopeOk = lakeTraversal || t.isWater(cx, cz) || t.slopeAt(cx, cz) < 1.4 || t.surfaceAt(cx, cz) <= t.surfaceAt(this.pos.x, this.pos.z)
       if (!slopeOk) { cx = this.pos.x; cz = this.pos.z }
     } else {
       // 撞牆：沿著坡面滑動一小步
